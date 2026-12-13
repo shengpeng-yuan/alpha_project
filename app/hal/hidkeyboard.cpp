@@ -90,4 +90,26 @@ bool tap(quint8 modifier, quint8 usage)
     return ok;
 }
 
+bool pressModifiers(quint8 modifier)
+{
+    const int fd = ::open(kDevice, O_WRONLY | O_NONBLOCK);
+    if (fd < 0)
+        return false;
+    unsigned char press[8] = {modifier, 0, 0, 0, 0, 0, 0, 0};
+    const bool ok = writeReport(fd, press, 80);
+    ::close(fd);
+    return ok;
+}
+
+bool releaseAll()
+{
+    const int fd = ::open(kDevice, O_WRONLY | O_NONBLOCK);
+    if (fd < 0)
+        return false;
+    unsigned char release[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    const bool ok = writeReport(fd, release, 80);
+    ::close(fd);
+    return ok;
+}
+
 } // namespace HidKeyboard

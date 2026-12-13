@@ -18,6 +18,12 @@ QString stateText();
 // modifier 为 HID 修饰键位掩码，usage 为 HID 键盘用量码；发送按下+释放
 bool tap(quint8 modifier, quint8 usage);
 
+// 仅发送修饰键按下（保持按住，供 Shift+字母 等组合使用）
+bool pressModifiers(quint8 modifier);
+
+// 松开所有按键
+bool releaseAll();
+
 } // namespace HidKeyboard
 
 #endif // HIDKEYBOARD_H

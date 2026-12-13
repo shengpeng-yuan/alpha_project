@@ -37,6 +37,7 @@ private:
     QMap<quint8, QPushButton *> modifierButtons_;
     QGridLayout *grid_ = nullptr;
     QTimer *statusTimer_ = nullptr;
+    QTimer *modifierTimer_ = nullptr;
     QProcess *process_ = nullptr;
     bool busy_ = false;
 };

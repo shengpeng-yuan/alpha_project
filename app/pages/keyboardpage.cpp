@@ -155,6 +155,17 @@ KeyboardPage::KeyboardPage(QWidget *parent)
     statusTimer_->setInterval(1000);
     connect(statusTimer_, &QTimer::timeout, this, &KeyboardPage::refreshStatus);
     statusTimer_->start();
+
+    // 修饰键按下后若未继续按其他键，超时自动松开（例如单独按 Shift 切换中英文）
+    modifierTimer_ = new QTimer(this);
+    modifierTimer_->setSingleShot(true);
+    modifierTimer_->setInterval(600);
+    connect(modifierTimer_, &QTimer::timeout, this, [this]() {
+        HidKeyboard::releaseAll();
+        clearModifiers();
+        resultLabel_->setText(tr("已松开修饰键"));
+    });
+
     refreshStatus();
 }
 
@@ -180,6 +191,15 @@ void KeyboardPage::addModifier(int row, int column, const QString &label, quint8
             modifiers_ |= bit;
         else
             modifiers_ &= ~bit;
+
+        if (modifiers_ != 0) {
+            // 立刻按下修饰键；若随后没有按其他键，超时后自动松开（单独 Shift 可切换中英文）
+            HidKeyboard::pressModifiers(modifiers_);
+            modifierTimer_->start();
+        } else {
+            HidKeyboard::releaseAll();
+            modifierTimer_->stop();
+        }
     });
     modifierButtons_.insert(bit, button);
     grid_->addWidget(button, row, column, 1, span);
@@ -203,12 +223,13 @@ void KeyboardPage::sendKey(quint8 usage)
 
     resultLabel_->setText(tr("已发送按键（修饰键 0x%1）")
                               .arg(static_cast<int>(modifiers_), 2, 16, QLatin1Char('0')));
-    if (modifiers_ != 0)
-        clearModifiers();
+    modifierTimer_->stop();
+    clearModifiers();
 }
 
 void KeyboardPage::clearModifiers()
 {
+    modifierTimer_->stop();
     modifiers_ = 0;
     for (QPushButton *button : modifierButtons_) {
         QSignalBlocker blocker(button);
