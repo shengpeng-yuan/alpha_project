@@ -620,7 +620,11 @@ static int f_audio_set_alt(struct usb_function *f, unsigned intf, unsigned alt)
 	req_count = opts->req_count;
 	audio_buf_size = opts->audio_buf_size;
 
-	if (intf == 1) {
+	/*
+	 * 复合设备里 AS 接口号是 bind 时动态分配的（与 HID 等功能的链接顺序有关），
+	 * 不能硬编码成 1，否则主机切到 alt=1 时音频端点不会被使能，导致无声。
+	 */
+	if (intf == as_interface_alt_1_desc.bInterfaceNumber) {
 		if (alt == 1) {
 			err = config_ep_by_speed(cdev->gadget, f, out_ep);
 			if (err)
