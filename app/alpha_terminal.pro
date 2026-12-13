@@ -22,10 +22,12 @@ SOURCES += \
     hal/audioplayer.cpp \
     hal/sdcard.cpp \
     hal/usbaudio.cpp \
+    hal/wifimanager.cpp \
     pages/dashboardpage.cpp \
     pages/peripheralpage.cpp \
     pages/sensorpage.cpp \
-    pages/mediapage.cpp
+    pages/mediapage.cpp \
+    pages/networkpage.cpp
 
 HEADERS += \
     mainwindow.h \
@@ -40,7 +42,9 @@ HEADERS += \
     hal/audioplayer.h \
     hal/sdcard.h \
     hal/usbaudio.h \
+    hal/wifimanager.h \
     pages/dashboardpage.h \
     pages/peripheralpage.h \
     pages/sensorpage.h \
-    pages/mediapage.h
+    pages/mediapage.h \
+    pages/networkpage.h

@@ -14,6 +14,7 @@
 #include "hal/sensorhub.h"
 #include "pages/dashboardpage.h"
 #include "pages/mediapage.h"
+#include "pages/networkpage.h"
 #include "pages/peripheralpage.h"
 #include "pages/sensorpage.h"
 MainWindow::MainWindow(QWidget *parent)
@@ -47,6 +48,7 @@ MainWindow::MainWindow(QWidget *parent)
     stack_->addWidget(new SensorPage(hub_, stack_));
     stack_->addWidget(new MediaPage(stack_));
     stack_->addWidget(new PeripheralPage(stack_));
+    stack_->addWidget(new NetworkPage(stack_));
     rootLayout->addWidget(stack_, 1);
 
     // 底部导航
@@ -64,6 +66,7 @@ MainWindow::MainWindow(QWidget *parent)
         addNavButton(navBar, tr("传感器"), 1),
         addNavButton(navBar, tr("媒体"), 2),
         addNavButton(navBar, tr("外设"), 3),
+        addNavButton(navBar, tr("网络"), 4),
     };
     for (QPushButton *button : buttons) {
         group->addButton(button);
@@ -119,6 +122,9 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
         break;
     case Qt::Key_4:
         switchPage(3);
+        break;
+    case Qt::Key_5:
+        switchPage(4);
         break;
     default:
         QWidget::keyPressEvent(event);

@@ -180,6 +180,23 @@ int main(int argc, char *argv[])
             font-weight: bold;
             color: #ffffff;
         }
+        QDialog#passDialog {
+            background: #0b131c;
+        }
+        QLabel#dialogTitle {
+            font-size: 22px;
+            font-weight: bold;
+            color: #ffffff;
+        }
+        QLineEdit#passEdit {
+            background: #18212e;
+            border: 1px solid #24303f;
+            border-radius: 8px;
+            color: #e6edf7;
+            font-size: 22px;
+            padding: 8px 12px;
+            selection-background-color: #1f6feb;
+        }
         QListWidget#trackList {
             background: #18212e;
             border: 1px solid #24303f;
