@@ -36,12 +36,14 @@ int main(int argc, char *argv[])
         return 0;
     }
 
-    // 命令行音频自检：播放提示音后退出
+    // 命令行音频自检：播放提示音（或指定文件）后退出
     if (argc > 1 && std::strcmp(argv[1], "--audio-test") == 0) {
         QCoreApplication app(argc, argv);
         AudioPlayer player;
-        const QString file = QCoreApplication::applicationDirPath()
-                             + QStringLiteral("/assets/sounds/prompt.wav");
+        const QString file = argc > 2
+                                 ? QString::fromLocal8Bit(argv[2])
+                                 : QCoreApplication::applicationDirPath()
+                                       + QStringLiteral("/assets/sounds/prompt.wav");
         std::printf("play %s\n", file.toLocal8Bit().constData());
         player.play(file);
         QTimer::singleShot(2500, &app, &QCoreApplication::quit);
@@ -167,6 +169,33 @@ int main(int argc, char *argv[])
         QListWidget#trackList::item:selected {
             background: #1f6feb;
             color: #ffffff;
+        }
+        QTabWidget#mediaTabs::pane {
+            border: 1px solid #24303f;
+            border-radius: 12px;
+            background: #18212e;
+            top: -1px;
+        }
+        QTabBar::tab {
+            background: #151d28;
+            color: #8fa3b8;
+            padding: 10px 26px;
+            border-top-left-radius: 10px;
+            border-top-right-radius: 10px;
+            margin-right: 6px;
+            font-size: 16px;
+        }
+        QTabBar::tab:selected {
+            background: #1f6feb;
+            color: #ffffff;
+        }
+        QPushButton#smallButton {
+            background: #24303f;
+            color: #e6edf7;
+            border: none;
+            border-radius: 8px;
+            padding: 6px 16px;
+            font-size: 15px;
         }
         QLabel#pageHint {
             font-size: 16px;

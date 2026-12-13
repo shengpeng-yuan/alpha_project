@@ -1,11 +1,30 @@
 #include "audioplayer.h"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QProcess>
+#include <QUrl>
 
 AudioPlayer::AudioPlayer(QObject *parent)
     : QObject(parent)
 {
+    // 打开板载扬声器功放（出厂默认 Speaker AC/DC 为 0，等于关闭功放）
+    QProcess::execute(QStringLiteral("/usr/bin/amixer"),
+                      {QStringLiteral("-c"), QStringLiteral("0"),
+                       QStringLiteral("sset"), QStringLiteral("Speaker AC"), QStringLiteral("5")});
+    QProcess::execute(QStringLiteral("/usr/bin/amixer"),
+                      {QStringLiteral("-c"), QStringLiteral("0"),
+                       QStringLiteral("sset"), QStringLiteral("Speaker DC"), QStringLiteral("5")});
+    // 确保左右输出混音器打开 DAC 通路
+    QProcess::execute(QStringLiteral("/usr/bin/amixer"),
+                      {QStringLiteral("-c"), QStringLiteral("0"), QStringLiteral("cset"),
+                       QStringLiteral("name=Left Output Mixer PCM Playback Switch"),
+                       QStringLiteral("on")});
+    QProcess::execute(QStringLiteral("/usr/bin/amixer"),
+                      {QStringLiteral("-c"), QStringLiteral("0"), QStringLiteral("cset"),
+                       QStringLiteral("name=Right Output Mixer PCM Playback Switch"),
+                       QStringLiteral("on")});
+
     setVolume(80);
 }
 
@@ -33,12 +52,21 @@ bool AudioPlayer::play(const QString &filePath)
                 emit finished();
             });
 
-    process_->start(QStringLiteral("/usr/bin/aplay"),
-                    {QStringLiteral("-D"), QStringLiteral("plughw:0,0"), filePath});
+    const QString suffix = QFileInfo(filePath).suffix().toLower();
+    if (suffix == QStringLiteral("wav")) {
+        process_->start(QStringLiteral("/usr/bin/aplay"),
+                        {QStringLiteral("-D"), QStringLiteral("plughw:0,0"), filePath});
+    } else {
+        // MP3/FLAC/OGG 等交给 GStreamer playbin
+        const QString uri = QStringLiteral("uri=")
+                            + QUrl::fromLocalFile(filePath).toString(QUrl::FullyEncoded);
+        process_->start(QStringLiteral("/usr/bin/gst-launch-1.0"),
+                        {QStringLiteral("-q"), QStringLiteral("playbin"), uri});
+    }
     if (!process_->waitForStarted(2000)) {
         process_->deleteLater();
         process_ = nullptr;
-        emit errorOccurred(tr("aplay 启动失败"));
+        emit errorOccurred(tr("播放器启动失败"));
         return false;
     }
     return true;

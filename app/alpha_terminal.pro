@@ -20,6 +20,7 @@ SOURCES += \
     hal/icm20608.cpp \
     hal/sensorhub.cpp \
     hal/audioplayer.cpp \
+    hal/sdcard.cpp \
     pages/dashboardpage.cpp \
     pages/peripheralpage.cpp \
     pages/sensorpage.cpp \
@@ -36,6 +37,7 @@ HEADERS += \
     hal/icm20608.h \
     hal/sensorhub.h \
     hal/audioplayer.h \
+    hal/sdcard.h \
     pages/dashboardpage.h \
     pages/peripheralpage.h \
     pages/sensorpage.h \

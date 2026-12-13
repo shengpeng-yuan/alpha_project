@@ -1,6 +1,8 @@
 #include "mediapage.h"
 
 #include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -8,8 +10,25 @@
 #include <QListWidgetItem>
 #include <QPushButton>
 #include <QSlider>
+#include <QTabWidget>
 #include <QTimer>
 #include <QVBoxLayout>
+
+#include "hal/sdcard.h"
+
+namespace {
+const char *kAudioSuffixes[] = {"wav", "mp3", "flac", "ogg", "oga"};
+
+bool isAudioFile(const QString &path)
+{
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    for (const char *item : kAudioSuffixes) {
+        if (suffix == QLatin1String(item))
+            return true;
+    }
+    return false;
+}
+} // namespace
 
 MediaPage::MediaPage(QWidget *parent)
     : QWidget(parent)
@@ -22,37 +41,24 @@ MediaPage::MediaPage(QWidget *parent)
     auto *statusCard = new QFrame(this);
     statusCard->setObjectName("card");
     auto *statusLayout = new QVBoxLayout(statusCard);
-    statusLayout->setContentsMargins(20, 16, 20, 16);
+    statusLayout->setContentsMargins(20, 14, 20, 14);
     auto *title = new QLabel(tr("WM8960 音频播放"), statusCard);
     title->setObjectName("cardTitle");
-    statusLabel_ = new QLabel(tr("选择曲目后点击播放"), statusCard);
+    statusLabel_ = new QLabel(tr("内置音频或 SD 卡曲目"), statusCard);
     statusLabel_->setObjectName("cardSub");
     statusLayout->addWidget(title);
     statusLayout->addWidget(statusLabel_);
     rootLayout->addWidget(statusCard);
 
-    // 曲目列表
-    list_ = new QListWidget(this);
-    list_->setObjectName("trackList");
-    const QString soundDir = QCoreApplication::applicationDirPath()
-                             + QStringLiteral("/assets/sounds");
-    const struct {
-        const char *title;
-        const char *file;
-    } tracks[] = {
-        {"提示音（短促双音）", "prompt.wav"},
-        {"旋律（C 大调琶音）", "melody.wav"},
-        {"告警音（三连响）", "alarm.wav"},
-    };
-    for (const auto &track : tracks) {
-        auto *item = new QListWidgetItem(QString::fromUtf8(track.title), list_);
-        item->setData(Qt::UserRole, soundDir + QLatin1Char('/') + QString::fromLatin1(track.file));
-        item->setSizeHint(QSize(0, 52));
-    }
-    list_->setCurrentRow(0);
-    list_->setStyleSheet(QString());
-    connect(list_, &QListWidget::itemDoubleClicked, this, &MediaPage::playSelected);
-    rootLayout->addWidget(list_, 1);
+    // 两个标签页：内置音频 / SD 卡
+    tabs_ = new QTabWidget(this);
+    tabs_->setObjectName("mediaTabs");
+
+    auto *builtinPage = new QWidget(tabs_);
+    setupBuiltinList(builtinPage);
+    tabs_->addTab(builtinPage, tr("内置音频"));
+    tabs_->addTab(createSdPage(), tr("SD 卡"));
+    rootLayout->addWidget(tabs_, 1);
 
     // 控制区
     auto *controlCard = new QFrame(this);
@@ -63,18 +69,18 @@ MediaPage::MediaPage(QWidget *parent)
 
     playButton_ = new QPushButton(tr("播放"), controlCard);
     playButton_->setObjectName("actionButton");
-    playButton_->setMinimumSize(120, 56);
+    playButton_->setMinimumSize(110, 52);
 
     stopButton_ = new QPushButton(tr("停止"), controlCard);
     stopButton_->setObjectName("actionButton");
-    stopButton_->setMinimumSize(120, 56);
+    stopButton_->setMinimumSize(110, 52);
 
     auto *volumeTitle = new QLabel(tr("音量"), controlCard);
     volumeTitle->setObjectName("cardTitle");
     volumeSlider_ = new QSlider(Qt::Horizontal, controlCard);
     volumeSlider_->setRange(0, 100);
     volumeSlider_->setValue(80);
-    volumeSlider_->setMinimumWidth(240);
+    volumeSlider_->setMinimumWidth(220);
     volumeLabel_ = new QLabel(QStringLiteral("80%"), controlCard);
     volumeLabel_->setObjectName("cardSub");
 
@@ -98,16 +104,172 @@ MediaPage::MediaPage(QWidget *parent)
     volumeTimer_->setSingleShot(true);
     volumeTimer_->setInterval(150);
     connect(volumeTimer_, &QTimer::timeout, this, &MediaPage::applyVolume);
+
+    refreshSdList();
+}
+
+void MediaPage::setupBuiltinList(QWidget *page)
+{
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(6, 6, 6, 6);
+
+    builtinList_ = new QListWidget(page);
+    builtinList_->setObjectName("trackList");
+    const QString soundDir = QCoreApplication::applicationDirPath()
+                             + QStringLiteral("/assets/sounds");
+    const struct {
+        const char *title;
+        const char *file;
+    } tracks[] = {
+        {"提示音（短促双音）", "prompt.wav"},
+        {"旋律（C 大调琶音）", "melody.wav"},
+        {"告警音（三连响）", "alarm.wav"},
+    };
+    for (const auto &track : tracks) {
+        auto *item = new QListWidgetItem(QString::fromUtf8(track.title), builtinList_);
+        item->setData(Qt::UserRole, soundDir + QLatin1Char('/') + QString::fromLatin1(track.file));
+        item->setData(Qt::UserRole + 1, false);
+        item->setSizeHint(QSize(0, 48));
+    }
+    builtinList_->setCurrentRow(0);
+    connect(builtinList_, &QListWidget::itemDoubleClicked, this, &MediaPage::playSelected);
+    layout->addWidget(builtinList_);
+}
+
+QWidget *MediaPage::createSdPage()
+{
+    auto *page = new QWidget(tabs_);
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(6, 6, 6, 6);
+    layout->setSpacing(8);
+
+    auto *topBar = new QHBoxLayout;
+    sdPathLabel_ = new QLabel(page);
+    sdPathLabel_->setObjectName("cardSub");
+    sdPathLabel_->setWordWrap(false);
+
+    sdUpButton_ = new QPushButton(tr("上一级"), page);
+    sdUpButton_->setObjectName("smallButton");
+    sdUpButton_->setMinimumHeight(38);
+    sdRefreshButton_ = new QPushButton(tr("刷新"), page);
+    sdRefreshButton_->setObjectName("smallButton");
+    sdRefreshButton_->setMinimumHeight(38);
+
+    topBar->addWidget(sdPathLabel_, 1);
+    topBar->addWidget(sdUpButton_);
+    topBar->addWidget(sdRefreshButton_);
+    layout->addLayout(topBar);
+
+    sdList_ = new QListWidget(page);
+    sdList_->setObjectName("trackList");
+    layout->addWidget(sdList_, 1);
+
+    connect(sdUpButton_, &QPushButton::clicked, this, &MediaPage::goSdUp);
+    connect(sdRefreshButton_, &QPushButton::clicked, this, &MediaPage::refreshSdList);
+    connect(sdList_, &QListWidget::itemDoubleClicked, this, &MediaPage::onSdDoubleClicked);
+    return page;
+}
+
+void MediaPage::refreshSdList()
+{
+    sdRoot_ = SdCard::mountPoint();
+    if (sdRoot_.isEmpty()) {
+        sdCurrentDir_.clear();
+        sdList_->clear();
+        sdPathLabel_->setText(tr("未检测到 SD 卡（未挂载或格式不支持）"));
+        return;
+    }
+    loadSdDirectory(sdRoot_);
+}
+
+void MediaPage::loadSdDirectory(const QString &dir)
+{
+    if (sdRoot_.isEmpty())
+        return;
+
+    QDir target(dir);
+    if (!target.exists())
+        target.setPath(sdRoot_);
+    sdCurrentDir_ = target.absolutePath();
+
+    sdPathLabel_->setText(sdCurrentDir_);
+    sdList_->clear();
+
+    if (sdCurrentDir_ != sdRoot_) {
+        auto *up = new QListWidgetItem(tr("[上一级]"), sdList_);
+        up->setData(Qt::UserRole, QFileInfo(sdCurrentDir_).dir().absolutePath());
+        up->setData(Qt::UserRole + 1, true);
+        up->setSizeHint(QSize(0, 48));
+    }
+
+    const QFileInfoList entries = target.entryInfoList(
+        QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot, QDir::DirsFirst | QDir::Name);
+    for (const QFileInfo &entry : entries) {
+        if (entry.isFile() && !isAudioFile(entry.absoluteFilePath()))
+            continue;
+        auto *item = new QListWidgetItem(entry.isDir()
+                                             ? tr("[目录] %1").arg(entry.fileName())
+                                             : entry.fileName(),
+                                         sdList_);
+        item->setData(Qt::UserRole, entry.absoluteFilePath());
+        item->setData(Qt::UserRole + 1, entry.isDir());
+        item->setSizeHint(QSize(0, 44));
+    }
+
+    if (sdList_->count() > 0 && sdCurrentDir_ == sdRoot_)
+        sdList_->setCurrentRow(0);
+}
+
+void MediaPage::goSdUp()
+{
+    if (sdRoot_.isEmpty() || sdCurrentDir_ == sdRoot_)
+        return;
+    loadSdDirectory(QFileInfo(sdCurrentDir_).dir().absolutePath());
+}
+
+bool MediaPage::itemIsDir(QListWidgetItem *item) const
+{
+    return item && item->data(Qt::UserRole + 1).toBool();
+}
+
+QListWidgetItem *MediaPage::currentItem() const
+{
+    if (tabs_->currentIndex() == 1) {
+        return sdList_->currentItem();
+    }
+    return builtinList_->currentItem();
+}
+
+void MediaPage::onSdDoubleClicked(QListWidgetItem *item)
+{
+    if (!item)
+        return;
+    const QString path = item->data(Qt::UserRole).toString();
+    if (itemIsDir(item))
+        loadSdDirectory(path);
+    else
+        playFile(path, item->text());
 }
 
 void MediaPage::playSelected()
 {
-    QListWidgetItem *item = list_->currentItem();
+    QListWidgetItem *item = currentItem();
     if (!item)
         return;
+
+    const QString path = item->data(Qt::UserRole).toString();
+    if (tabs_->currentIndex() == 1 && itemIsDir(item)) {
+        loadSdDirectory(path);
+        return;
+    }
+    playFile(path, item->text());
+}
+
+void MediaPage::playFile(const QString &path, const QString &title)
+{
     stopPlayback();
-    if (player_.play(item->data(Qt::UserRole).toString()))
-        statusLabel_->setText(tr("正在播放：%1").arg(item->text()));
+    if (player_.play(path))
+        statusLabel_->setText(tr("正在播放：%1").arg(title));
 }
 
 void MediaPage::stopPlayback()
