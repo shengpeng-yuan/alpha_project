@@ -1,92 +1,109 @@
 #include "sdcard.h"
 
 #include <QDir>
-#include <QFile>
-#include <QFileInfo>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QStringList>
-#include <QTextStream>
+
+#include <cstdio>
+#include <cstring>
+#include <sys/stat.h>
+#include <sys/sysmacros.h>
+#include <unistd.h>
 
 namespace {
 const QString kMountPoint = QStringLiteral("/mnt/sdcard");
 
-QString baseBlock(const QString &device)
+QString baseBlock(const QString &name)
 {
-    // /dev/mmcblk1p2 -> mmcblk1
-    QString name = QFileInfo(device).fileName();
+    // mmcblk1p2 -> mmcblk1
+    QString result = name;
     static const QRegularExpression partSuffix(QStringLiteral("p\\d+$"));
-    name.remove(partSuffix);
-    return name;
+    result.remove(partSuffix);
+    return result;
 }
 
-QString rootDevice()
+QString rootBlock()
 {
-    QFile file(QStringLiteral("/proc/mounts"));
-    if (!file.open(QIODevice::ReadOnly))
+    struct stat st;
+    if (::stat("/", &st) != 0)
         return QString();
-    QTextStream in(&file);
-    while (!in.atEnd()) {
-        const QStringList fields = in.readLine().split(QLatin1Char(' '));
-        if (fields.size() >= 2 && fields.at(1) == QStringLiteral("/"))
-            return fields.at(0);
+
+    const unsigned int rootMajor = major(st.st_dev);
+    const unsigned int rootMinor = minor(st.st_dev);
+
+    FILE *file = std::fopen("/proc/partitions", "r");
+    if (!file)
+        return QString();
+
+    char line[256];
+    char name[64];
+    unsigned int fileMajor = 0;
+    unsigned int fileMinor = 0;
+    unsigned long blocks = 0;
+    QString result;
+    while (std::fgets(line, sizeof(line), file)) {
+        if (std::sscanf(line, " %u %u %lu %63s", &fileMajor, &fileMinor, &blocks, name) == 4) {
+            if (fileMajor == rootMajor && fileMinor == rootMinor) {
+                result = baseBlock(QString::fromLatin1(name));
+                break;
+            }
+        }
     }
-    return QString();
+    std::fclose(file);
+    return result;
 }
 
 QString mountedAt(const QString &device)
 {
-    QFile file(QStringLiteral("/proc/mounts"));
-    if (!file.open(QIODevice::ReadOnly))
+    FILE *file = std::fopen("/proc/mounts", "r");
+    if (!file)
         return QString();
-    QTextStream in(&file);
-    while (!in.atEnd()) {
-        const QStringList fields = in.readLine().split(QLatin1Char(' '));
-        if (fields.size() >= 2 && fields.at(0) == device) {
-            QString point = fields.at(1);
-            point.replace(QStringLiteral("\\040"), QStringLiteral(" "));
-            return point;
+
+    const QByteArray deviceBytes = device.toLocal8Bit();
+    char line[1024];
+    char devField[256];
+    char mountPoint[256];
+    QString result;
+    while (std::fgets(line, sizeof(line), file)) {
+        if (std::sscanf(line, "%255s %255s", devField, mountPoint) == 2
+            && std::strcmp(devField, deviceBytes.constData()) == 0) {
+            result = QString::fromLocal8Bit(mountPoint);
+            result.replace(QStringLiteral("\\040"), QStringLiteral(" "));
+            break;
         }
     }
-    return QString();
+    std::fclose(file);
+    return result;
 }
 
 QStringList partitionsOf(const QString &block)
 {
     QStringList result;
-    const QDir dev(QStringLiteral("/dev"));
-    const QStringList entries = dev.entryList({block + QStringLiteral("p*")}, QDir::System | QDir::Files);
-    QStringList sorted = entries;
-    sorted.sort();
-    for (const QString &entry : sorted)
-        result.append(QStringLiteral("/dev/") + entry);
+    for (int i = 1; i <= 4; ++i) {
+        const QString device = QStringLiteral("/dev/%1p%2").arg(block).arg(i);
+        if (::access(device.toLocal8Bit().constData(), F_OK) == 0)
+            result.append(device);
+    }
     return result;
 }
 } // namespace
 
 QString SdCard::mountPoint()
 {
-    const QString root = rootDevice();
-    const QString rootBlock = baseBlock(root);
-    if (rootBlock.isEmpty())
-        return QString();
+    const QString root = rootBlock();
 
-    const QDir sysBlock(QStringLiteral("/sys/block"));
-    const QStringList blocks = sysBlock.entryList({QStringLiteral("mmcblk*")},
-                                                  QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
-    for (const QString &block : blocks) {
-        if (block == rootBlock)
+    // 板子上最多 mmcblk0..3；跳过根文件系统所在的 eMMC
+    for (int index = 0; index < 4; ++index) {
+        const QString block = QStringLiteral("mmcblk%1").arg(index);
+        if (block == root)
+            continue;
+        if (::access((QStringLiteral("/dev/") + block).toLocal8Bit().constData(), F_OK) != 0)
             continue;
 
-        const QStringList parts = partitionsOf(block);
-        QList<QString> candidates;
-        if (parts.isEmpty()) {
-            // 整盘格式化（无分区表）的情况
+        QStringList candidates = partitionsOf(block);
+        if (candidates.isEmpty())
             candidates.append(QStringLiteral("/dev/") + block);
-        } else {
-            for (const QString &part : parts)
-                candidates.append(part);
-        }
 
         // 已经挂载就直接用现成挂载点
         for (const QString &part : candidates) {
@@ -95,7 +112,6 @@ QString SdCard::mountPoint()
                 return point;
         }
 
-        // 尝试自动挂载第一个候选分区
         if (!QDir().mkpath(kMountPoint))
             continue;
         const QString &part = candidates.first();

@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QCoreApplication>
+#include <QDir>
 #include <QFont>
 #include <QFontDatabase>
 #include <QStringList>
@@ -12,10 +13,26 @@
 #include "hal/ap3216c.h"
 #include "hal/audioplayer.h"
 #include "hal/icm20608.h"
+#include "hal/sdcard.h"
 #include "mainwindow.h"
 
 int main(int argc, char *argv[])
 {
+    // SD 卡检测自检
+    if (argc > 1 && std::strcmp(argv[1], "--sd-test") == 0) {
+        const QString mountPoint = SdCard::mountPoint();
+        std::printf("mountpoint: %s\n",
+                    mountPoint.isEmpty() ? "<none>" : mountPoint.toLocal8Bit().constData());
+        if (!mountPoint.isEmpty()) {
+            const QDir dir(mountPoint);
+            const QFileInfoList entries = dir.entryInfoList(
+                QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot, QDir::DirsFirst | QDir::Name);
+            std::printf("entries: %d\n", entries.size());
+            for (int i = 0; i < entries.size() && i < 10; ++i)
+                std::printf("  %s\n", entries.at(i).fileName().toLocal8Bit().constData());
+        }
+        return 0;
+    }
     // 命令行自检模式：不需要图形界面，方便 SSH 下验证传感器
     if (argc > 1 && std::strcmp(argv[1], "--sensor-test") == 0) {
         Ap3216c ap;

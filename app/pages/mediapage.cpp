@@ -99,6 +99,11 @@ MediaPage::MediaPage(QWidget *parent)
     connect(&player_, &AudioPlayer::errorOccurred, this, [this](const QString &message) {
         statusLabel_->setText(message);
     });
+    // 切到 SD 标签时重新检测（开机时卡可能还没挂载）
+    connect(tabs_, &QTabWidget::currentChanged, this, [this](int index) {
+        if (index == 1)
+            refreshSdList();
+    });
 
     volumeTimer_ = new QTimer(this);
     volumeTimer_->setSingleShot(true);
