@@ -19,10 +19,11 @@ SOURCES += \
     hal/ap3216c.cpp \
     hal/icm20608.cpp \
     hal/sensorhub.cpp \
+    hal/audioplayer.cpp \
     pages/dashboardpage.cpp \
     pages/peripheralpage.cpp \
     pages/sensorpage.cpp \
-    pages/placeholderpage.cpp
+    pages/mediapage.cpp
 
 HEADERS += \
     mainwindow.h \
@@ -34,7 +35,8 @@ HEADERS += \
     hal/ap3216c.h \
     hal/icm20608.h \
     hal/sensorhub.h \
+    hal/audioplayer.h \
     pages/dashboardpage.h \
     pages/peripheralpage.h \
     pages/sensorpage.h \
-    pages/placeholderpage.h
+    pages/mediapage.h

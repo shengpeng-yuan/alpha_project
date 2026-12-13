@@ -1,13 +1,16 @@
 #include <QApplication>
+#include <QCoreApplication>
 #include <QFont>
 #include <QFontDatabase>
 #include <QStringList>
+#include <QTimer>
 
 #include <cstdio>
 #include <cstring>
 #include <unistd.h>
 
 #include "hal/ap3216c.h"
+#include "hal/audioplayer.h"
 #include "hal/icm20608.h"
 #include "mainwindow.h"
 
@@ -31,6 +34,18 @@ int main(int argc, char *argv[])
             ::usleep(200 * 1000);
         }
         return 0;
+    }
+
+    // 命令行音频自检：播放提示音后退出
+    if (argc > 1 && std::strcmp(argv[1], "--audio-test") == 0) {
+        QCoreApplication app(argc, argv);
+        AudioPlayer player;
+        const QString file = QCoreApplication::applicationDirPath()
+                             + QStringLiteral("/assets/sounds/prompt.wav");
+        std::printf("play %s\n", file.toLocal8Bit().constData());
+        player.play(file);
+        QTimer::singleShot(2500, &app, &QCoreApplication::quit);
+        return app.exec();
     }
 
     QApplication app(argc, argv);
@@ -135,6 +150,22 @@ int main(int argc, char *argv[])
         QLabel#pageTitle {
             font-size: 26px;
             font-weight: bold;
+            color: #ffffff;
+        }
+        QListWidget#trackList {
+            background: #18212e;
+            border: 1px solid #24303f;
+            border-radius: 12px;
+            padding: 8px;
+            font-size: 18px;
+            color: #e6edf7;
+        }
+        QListWidget#trackList::item {
+            padding: 12px;
+            border-radius: 8px;
+        }
+        QListWidget#trackList::item:selected {
+            background: #1f6feb;
             color: #ffffff;
         }
         QLabel#pageHint {

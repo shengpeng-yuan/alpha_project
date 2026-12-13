@@ -13,10 +13,9 @@
 
 #include "hal/sensorhub.h"
 #include "pages/dashboardpage.h"
+#include "pages/mediapage.h"
 #include "pages/peripheralpage.h"
-#include "pages/placeholderpage.h"
 #include "pages/sensorpage.h"
-
 MainWindow::MainWindow(QWidget *parent)
     : QWidget(parent)
 {
@@ -46,9 +45,7 @@ MainWindow::MainWindow(QWidget *parent)
     hub_ = new SensorHub(this);
     stack_->addWidget(new DashboardPage(hub_, stack_));
     stack_->addWidget(new SensorPage(hub_, stack_));
-    stack_->addWidget(new PlaceholderPage(tr("媒体"),
-                                          tr("M5 阶段实现：WM8960 音频播放、音量调节与提示音"),
-                                          stack_));
+    stack_->addWidget(new MediaPage(stack_));
     stack_->addWidget(new PeripheralPage(stack_));
     rootLayout->addWidget(stack_, 1);
 

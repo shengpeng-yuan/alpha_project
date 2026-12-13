@@ -103,6 +103,19 @@ def main():
         print("[deploy] size mismatch, abort")
         sys.exit(1)
 
+    # 上传音频资源
+    sound_dir = os.path.join(project_dir, "app", "assets", "sounds")
+    run(board, f"mkdir -p {BOARD_APP_DIR}/assets/sounds")
+    sound_count = 0
+    if os.path.isdir(sound_dir):
+        for name in sorted(os.listdir(sound_dir)):
+            if not name.endswith(".wav"):
+                continue
+            with open(os.path.join(sound_dir, name), "rb") as f:
+                put_bytes(board, f.read(), f"{BOARD_APP_DIR}/assets/sounds/{name}")
+            sound_count += 1
+    print(f"[deploy] uploaded {sound_count} sound file(s)")
+
     print(f"[deploy] uploaded {len(binary)} bytes -> {args.board_ip}:{BOARD_APP_DIR}")
 
     if args.run:
