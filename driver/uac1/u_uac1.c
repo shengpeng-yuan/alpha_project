@@ -156,35 +156,44 @@ size_t u_audio_playback(struct gaudio *card, void *buf, size_t count)
 {
 	struct gaudio_snd_dev	*snd = &card->playback;
 	struct snd_pcm_substream *substream = snd->substream;
-	struct snd_pcm_runtime *runtime = substream->runtime;
+	struct snd_pcm_runtime *runtime;
 	mm_segment_t old_fs;
 	ssize_t result;
 	snd_pcm_sframes_t frames;
+	int retry;
 
-try_again:
-	if (runtime->status->state == SNDRV_PCM_STATE_XRUN ||
-		runtime->status->state == SNDRV_PCM_STATE_SUSPENDED) {
-		result = snd_pcm_kernel_ioctl(substream,
-				SNDRV_PCM_IOCTL_PREPARE, NULL);
-		if (result < 0) {
-			ERROR(card, "Preparing sound card failed: %d\n",
-					(int)result);
-			return result;
-		}
-	}
+	if (!snd->filp || !substream || !substream->runtime)
+		return -EIO;
+	runtime = substream->runtime;
 
 	frames = bytes_to_frames(runtime, count);
-	old_fs = get_fs();
-	set_fs(KERNEL_DS);
-	result = snd_pcm_lib_write(snd->substream, (void __user *)buf, frames);
-	if (result != frames) {
-		ERROR(card, "Playback error: %d\n", (int)result);
-		set_fs(old_fs);
-		goto try_again;
-	}
-	set_fs(old_fs);
+	result = -EIO;
+	/* 偶发 XRUN 时 PREPARE 后重试，最多 3 次；绝不再无限循环 */
+	for (retry = 0; retry < 3; retry++) {
+		if (runtime->status->state == SNDRV_PCM_STATE_XRUN ||
+		    runtime->status->state == SNDRV_PCM_STATE_SUSPENDED) {
+			result = snd_pcm_kernel_ioctl(substream,
+					SNDRV_PCM_IOCTL_PREPARE, NULL);
+			if (result < 0) {
+				ERROR(card, "Preparing sound card failed: %d\n",
+						(int)result);
+				return result;
+			}
+		}
 
-	return 0;
+		old_fs = get_fs();
+		set_fs(KERNEL_DS);
+		result = snd_pcm_lib_write(snd->substream,
+				(void __user *)buf, frames);
+		set_fs(old_fs);
+		if (result == frames)
+			return 0;
+
+		ERROR(card, "Playback error: %d (state %d)\n", (int)result,
+		      runtime->status->state);
+	}
+
+	return result;
 }
 
 int u_audio_get_playback_channels(struct gaudio *card)
@@ -277,6 +286,7 @@ static int gaudio_close_snd_dev(struct gaudio *gau)
 		filp_close(snd->filp, NULL);
 		snd->filp = NULL;
 	}
+	snd->substream = NULL;
 
 	/* Close PCM capture device and setup substream */
 	snd = &gau->capture;
@@ -284,6 +294,8 @@ static int gaudio_close_snd_dev(struct gaudio *gau)
 		filp_close(snd->filp, NULL);
 		snd->filp = NULL;
 	}
+	snd->substream = NULL;
+	snd->card = NULL;
 
 	return 0;
 }

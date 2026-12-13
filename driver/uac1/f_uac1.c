@@ -284,6 +284,7 @@ struct f_audio {
 	struct f_audio_buf *copy_buf;
 	struct work_struct playback_work;
 	struct list_head play_queue;
+	struct list_head req_list;
 
 	/* Control Set command */
 	struct list_head cs;
@@ -304,18 +305,34 @@ static void f_audio_playback_work(struct work_struct *data)
 					playback_work);
 	struct f_audio_buf *play_buf;
 
-	spin_lock_irq(&audio->lock);
-	if (list_empty(&audio->play_queue)) {
+	for (;;) {
+		spin_lock_irq(&audio->lock);
+		if (list_empty(&audio->play_queue)) {
+			spin_unlock_irq(&audio->lock);
+			break;
+		}
+		play_buf = list_first_entry(&audio->play_queue,
+				struct f_audio_buf, list);
+		list_del(&play_buf->list);
 		spin_unlock_irq(&audio->lock);
-		return;
-	}
-	play_buf = list_first_entry(&audio->play_queue,
-			struct f_audio_buf, list);
-	list_del(&play_buf->list);
-	spin_unlock_irq(&audio->lock);
 
-	u_audio_playback(&audio->card, play_buf->buf, play_buf->actual);
-	f_audio_buffer_free(play_buf);
+		u_audio_playback(&audio->card, play_buf->buf, play_buf->actual);
+		f_audio_buffer_free(play_buf);
+	}
+}
+
+static void f_audio_free_requests(struct f_audio *audio)
+{
+	struct usb_request *req;
+
+	while (!list_empty(&audio->req_list)) {
+		req = list_first_entry(&audio->req_list,
+				struct usb_request, list);
+		list_del(&req->list);
+		kfree(req->buf);
+		if (audio->out_ep)
+			usb_ep_free_request(audio->out_ep, req);
+	}
 }
 
 static int f_audio_out_ep_complete(struct usb_ep *ep, struct usb_request *req)
@@ -339,8 +356,11 @@ static int f_audio_out_ep_complete(struct usb_ep *ep, struct usb_request *req)
 		list_add_tail(&copy_buf->list, &audio->play_queue);
 		schedule_work(&audio->playback_work);
 		copy_buf = f_audio_buffer_alloc(audio_buf_size);
-		if (IS_ERR(copy_buf))
+		if (IS_ERR(copy_buf)) {
+			/* 旧缓冲已入队，不能再被 copy_buf 引用 */
+			audio->copy_buf = NULL;
 			return -ENOMEM;
+		}
 	}
 
 	memcpy(copy_buf->buf + copy_buf->actual, req->buf, req->actual);
@@ -594,6 +614,10 @@ static int f_audio_set_alt(struct usb_function *f, unsigned intf, unsigned alt)
 
 			usb_ep_enable(out_ep);
 			out_ep->driver_data = audio;
+			if (audio->copy_buf) {
+				f_audio_buffer_free(audio->copy_buf);
+				audio->copy_buf = NULL;
+			}
 			audio->copy_buf = f_audio_buffer_alloc(audio_buf_size);
 			if (IS_ERR(audio->copy_buf))
 				return -ENOMEM;
@@ -608,6 +632,9 @@ static int f_audio_set_alt(struct usb_function *f, unsigned intf, unsigned alt)
 					req->buf = kzalloc(req_buf_size,
 							GFP_ATOMIC);
 					if (req->buf) {
+						/* 记录以便下次绑定时释放 */
+						list_add_tail(&req->list,
+							&audio->req_list);
 						req->length = req_buf_size;
 						req->context = audio;
 						req->complete =
@@ -626,10 +653,17 @@ static int f_audio_set_alt(struct usb_function *f, unsigned intf, unsigned alt)
 
 		} else {
 			struct f_audio_buf *copy_buf = audio->copy_buf;
+
 			if (copy_buf) {
-				list_add_tail(&copy_buf->list,
-						&audio->play_queue);
-				schedule_work(&audio->playback_work);
+				/* 转移所有权，避免同一缓冲被多次加入队列导致重复释放 */
+				audio->copy_buf = NULL;
+				if (copy_buf->actual > 0) {
+					list_add_tail(&copy_buf->list,
+							&audio->play_queue);
+					schedule_work(&audio->playback_work);
+				} else {
+					f_audio_buffer_free(copy_buf);
+				}
 			}
 		}
 	}
@@ -682,6 +716,8 @@ f_audio_bind(struct usb_configuration *c, struct usb_function *f)
 
 	audio_opts = container_of(f->fi, struct f_uac1_opts, func_inst);
 	audio->card.gadget = c->cdev->gadget;
+	/* 释放上一次绑定会话分配的请求，避免反复启停泄漏内存 */
+	f_audio_free_requests(audio);
 	/* set up ASLA audio devices */
 	if (!audio_opts->bound) {
 		status = gaudio_setup(&audio->card);
@@ -947,6 +983,7 @@ static void f_audio_free(struct usb_function *f)
 	struct f_uac1_opts *opts;
 
 	gaudio_cleanup(&audio->card);
+	f_audio_free_requests(audio);
 	opts = container_of(f->fi, struct f_uac1_opts, func_inst);
 	kfree(audio);
 	mutex_lock(&opts->lock);
@@ -964,6 +1001,23 @@ static void f_audio_unbind(struct usb_configuration *c, struct usb_function *f)
 	 * 只能在这里兜底，否则 WM8960 播放设备会被一直占用。
 	 */
 	cancel_work_sync(&audio->playback_work);
+
+	/* 清掉上一会话残留的缓冲，避免重新绑定时被重复入队/重复释放 */
+	{
+		struct f_audio_buf *buf, *tmp;
+
+		if (audio->copy_buf) {
+			f_audio_buffer_free(audio->copy_buf);
+			audio->copy_buf = NULL;
+		}
+		spin_lock_irq(&audio->lock);
+		list_for_each_entry_safe(buf, tmp, &audio->play_queue, list) {
+			list_del(&buf->list);
+			f_audio_buffer_free(buf);
+		}
+		spin_unlock_irq(&audio->lock);
+	}
+
 	gaudio_cleanup(&audio->card);
 
 	mutex_lock(&opts->lock);
@@ -990,6 +1044,7 @@ static struct usb_function *f_audio_alloc(struct usb_function_instance *fi)
 	++opts->refcnt;
 	mutex_unlock(&opts->lock);
 	INIT_LIST_HEAD(&audio->play_queue);
+	INIT_LIST_HEAD(&audio->req_list);
 	spin_lock_init(&audio->lock);
 
 	audio->card.func.bind = f_audio_bind;
