@@ -67,6 +67,8 @@ private:
     bool uacBusy_ = false;
     QString sdRoot_;
     QString sdCurrentDir_;
+    QString pendingPlayPath_;
+    QString pendingPlayTitle_;
 };
 
 #endif // MEDIAPAGE_H

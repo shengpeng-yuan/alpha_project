@@ -117,7 +117,7 @@ MediaPage::MediaPage(QWidget *parent)
         QSignalBlocker blocker(uacVolumeSlider_);
         uacVolumeSlider_->setValue(volumeSlider_->value());
         if (uacVolumeLabel_)
-            uacVolumeLabel_->setText(tr("USB 声卡音量 %1%").arg(volumeSlider_->value()));
+            uacVolumeLabel_->setText(QStringLiteral("%1%").arg(volumeSlider_->value()));
     }
     connect(volumeSlider_, &QSlider::valueChanged, this, [this](int value) {
         if (uacVolumeSlider_) {
@@ -208,43 +208,52 @@ QWidget *MediaPage::createUacPage()
 {
     auto *page = new QWidget(tabs_);
     auto *layout = new QVBoxLayout(page);
-    layout->setContentsMargins(20, 18, 20, 18);
-    layout->setSpacing(12);
+    layout->setContentsMargins(14, 10, 14, 10);
+    layout->setSpacing(8);
 
-    auto *title = new QLabel(tr("USB 声卡（UAC1）"), page);
-    title->setObjectName("cardTitle");
+    // 第一行：状态信息（左） + 启用/停用按钮（右）
+    auto *topRow = new QHBoxLayout;
+    topRow->setSpacing(12);
+
+    auto *stateBox = new QVBoxLayout;
+    stateBox->setSpacing(2);
     uacStatusLabel_ = new QLabel(page);
-    uacStatusLabel_->setObjectName("pageTitle");
+    uacStatusLabel_->setObjectName("uacState");
     uacFormatLabel_ = new QLabel(page);
     uacFormatLabel_->setObjectName("cardSub");
+    stateBox->addWidget(uacStatusLabel_);
+    stateBox->addWidget(uacFormatLabel_);
 
     uacToggleButton_ = new QPushButton(page);
     uacToggleButton_->setObjectName("actionButton");
-    uacToggleButton_->setMinimumHeight(52);
+    uacToggleButton_->setFixedSize(150, 44);
 
-    uacVolumeLabel_ = new QLabel(tr("USB 声卡音量 100%"), page);
-    uacVolumeLabel_->setObjectName("cardTitle");
+    topRow->addLayout(stateBox, 1);
+    topRow->addWidget(uacToggleButton_);
+    layout->addLayout(topRow);
+
+    // 第二行：音量（与底部主音量共用 mixer）
+    auto *volumeRow = new QHBoxLayout;
+    volumeRow->setSpacing(10);
+    auto *volumeTitle = new QLabel(tr("USB 声卡音量"), page);
+    volumeTitle->setObjectName("cardSub");
     uacVolumeSlider_ = new QSlider(Qt::Horizontal, page);
     uacVolumeSlider_->setRange(0, 100);
     uacVolumeSlider_->setValue(100);
-    uacVolumeSlider_->setMinimumWidth(260);
+    uacVolumeLabel_ = new QLabel(QStringLiteral("100%"), page);
+    uacVolumeLabel_->setObjectName("cardSub");
+    uacVolumeLabel_->setMinimumWidth(52);
+    volumeRow->addWidget(volumeTitle);
+    volumeRow->addWidget(uacVolumeSlider_, 1);
+    volumeRow->addWidget(uacVolumeLabel_);
+    layout->addLayout(volumeRow);
 
-    auto *hint = new QLabel(tr("启用后，电脑播放的音频会从开发板喇叭/耳机输出；"
-                               "播放本地音乐时会自动停用 USB 声卡以避免占用冲突。"
-                               "音量与底部主音量共用硬件 mixer。"),
+    layout->addStretch();
+
+    auto *hint = new QLabel(tr("启用后电脑音频从开发板喇叭/耳机输出；播放本地音乐前会自动停用 USB 声卡，避免设备占用冲突。"),
                             page);
     hint->setObjectName("pageHint");
     hint->setWordWrap(true);
-
-    layout->addWidget(title);
-    layout->addWidget(uacStatusLabel_);
-    layout->addWidget(uacFormatLabel_);
-    layout->addSpacing(4);
-    layout->addWidget(uacToggleButton_);
-    layout->addSpacing(6);
-    layout->addWidget(uacVolumeLabel_);
-    layout->addWidget(uacVolumeSlider_);
-    layout->addStretch();
     layout->addWidget(hint);
 
     connect(uacToggleButton_, &QPushButton::clicked, this, &MediaPage::onUacToggle);
@@ -352,8 +361,15 @@ void MediaPage::playFile(const QString &path, const QString &title)
 {
     // USB 声卡会独占 WM8960 播放设备，本地播放前自动停用
     if (UsbAudio::isEnabled()) {
-        UsbAudio::setEnabled(false);
-        refreshUacStatus();
+        if (!UsbAudio::canDisableSafely()) {
+            statusLabel_->setText(tr("USB 声卡正被电脑占用，请先拔掉 USB 线再播放本地音乐"));
+            return;
+        }
+        // 停用脚本异步执行，完成后再开始播放，避免 ALSA 设备仍被占用
+        pendingPlayPath_ = path;
+        pendingPlayTitle_ = title;
+        runUacScript(false);
+        return;
     }
 
     stopPlayback();
@@ -430,6 +446,19 @@ void MediaPage::runUacScript(bool enable)
                                                  : tr("USB 声卡停用失败"));
                 }
                 refreshUacStatus();
+
+                // 停用是为了播放本地音乐：脚本结束后再启动播放
+                if (!enable && !pendingPlayPath_.isEmpty()) {
+                    const QString path = pendingPlayPath_;
+                    const QString title = pendingPlayTitle_;
+                    pendingPlayPath_.clear();
+                    pendingPlayTitle_.clear();
+                    if (code == 0) {
+                        stopPlayback();
+                        if (player_.play(path))
+                            statusLabel_->setText(tr("正在播放：%1").arg(title));
+                    }
+                }
             });
     uacProcess_->start(QStringLiteral("/bin/sh"),
                        {UsbAudio::scriptPath(), enable ? QStringLiteral("enable")
@@ -449,7 +478,7 @@ void MediaPage::refreshUacStatus()
 void MediaPage::onUacVolumeChanged(int value)
 {
     if (uacVolumeLabel_)
-        uacVolumeLabel_->setText(tr("USB 声卡音量 %1%").arg(value));
+        uacVolumeLabel_->setText(QStringLiteral("%1%").arg(value));
     if (!volumeSlider_)
         return;
 

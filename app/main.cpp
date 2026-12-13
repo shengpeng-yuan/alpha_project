@@ -175,6 +175,11 @@ int main(int argc, char *argv[])
             font-weight: bold;
             color: #ffffff;
         }
+        QLabel#uacState {
+            font-size: 20px;
+            font-weight: bold;
+            color: #ffffff;
+        }
         QListWidget#trackList {
             background: #18212e;
             border: 1px solid #24303f;
@@ -219,7 +224,7 @@ int main(int argc, char *argv[])
             font-size: 15px;
         }
         QLabel#pageHint {
-            font-size: 16px;
+            font-size: 14px;
             color: #8fa3b8;
         }
     )");
