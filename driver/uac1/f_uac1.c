@@ -750,6 +750,10 @@ f_audio_bind(struct usb_configuration *c, struct usb_function *f)
 		goto fail;
 	as_interface_alt_0_desc.bInterfaceNumber = status;
 	as_interface_alt_1_desc.bInterfaceNumber = status;
+	/* AC header 里引用的 AS 接口号必须跟随实际分配值，否则与 HID 等
+	 * 复合功能同时存在时声卡会无法被主机识别
+	 */
+	ac_header_desc.baInterfaceNr[0] = status;
 
 	status = -ENODEV;
 

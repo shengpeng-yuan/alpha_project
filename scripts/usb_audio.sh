@@ -44,10 +44,17 @@ setup_gadget() {
         echo 0x0104 > "$G/idProduct"
         mkdir -p "$G/strings/0x409"
         echo Alpha > "$G/strings/0x409/manufacturer"
-        echo "Alpha USB Audio" > "$G/strings/0x409/product"
-        echo 12345678 > "$G/strings/0x409/serialnumber"
+        echo "Alpha USB Audio+Keyboard" > "$G/strings/0x409/product"
+        echo ALPHA-UAC1-HID-A > "$G/strings/0x409/serialnumber"
         mkdir -p "$G/configs/c.1/strings/0x409"
         echo UAC1 > "$G/configs/c.1/strings/0x409/configuration"
+    fi
+
+    # 固定更新产品/序列号：序列号变化会让 Windows 重新读取复合设备描述符，
+    # 避免旧的音频设备缓存导致声卡不识别
+    if [ -d "$G/strings/0x409" ]; then
+        echo "Alpha USB Audio+Keyboard" > "$G/strings/0x409/product"
+        echo ALPHA-UAC1-HID-A > "$G/strings/0x409/serialnumber"
     fi
 
     # UAC1 声卡功能
