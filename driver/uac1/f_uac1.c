@@ -29,7 +29,8 @@ static int generic_get_cmd(struct usb_audio_control *con, u8 cmd);
  * 否则板子实际输出不会跟随电脑音量。写 mixer 会睡眠，因此放到工作队列里做。
  */
 static struct gaudio *g_uac_card;	/* 当前绑定中的 ALSA 设备（含 control filp） */
-static int g_uac_percent = 100;		/* 主机音量换算出的 0..100 */
+static int g_uac_att_q8;		/* 主机音量对应的衰减量，单位 1/256 dB */
+static int g_uac_range_q8 = 7248;	/* 音量量程（MAX-MIN），单位 1/256 dB */
 static bool g_uac_muted;
 static struct work_struct g_uac_mixer_work;
 
@@ -809,22 +810,17 @@ static int generic_get_cmd(struct usb_audio_control *con, u8 cmd)
 
 /*
  * Feature Unit 的音量值是有符号 16 位、单位 1/256 dB，数值越大越响。
- * 这里按描述符里声明的 MIN..MAX 线性换算成 0..100。
+ * 这里只取"相对最大值的衰减量"，再按 WM8960 实际档位换算，
+ * 不能按百分比直接线性映射（Speaker 是 1dB/档，按百分比映射会掉得过快）。
  */
-static int uac1_usb_to_percent(int value)
+static void uac1_update_volume(int value)
 {
-	s16 cur = (s16)value;
-	s16 min = (s16)volume_control.data[UAC__MIN];
-	s16 max = (s16)volume_control.data[UAC__MAX];
+	const int max = (s16)volume_control.data[UAC__MAX];
+	const int min = (s16)volume_control.data[UAC__MIN];
+	int cur = (s16)value;
 
-	if (max <= min)
-		return 100;
-	if (cur < min)
-		cur = min;
-	if (cur > max)
-		cur = max;
-
-	return (int)(cur - min) * 100 / (max - min);
+	g_uac_range_q8 = max - min;
+	g_uac_att_q8 = (cur >= max) ? 0 : (max - cur);
 }
 
 /*
@@ -868,11 +864,22 @@ static int uac1_write_mixer(const char *name, int value)
 
 static void uac1_mixer_work(struct work_struct *work)
 {
-	const int percent = g_uac_muted ? 0 : g_uac_percent;
+	int level;
 
-	uac1_write_mixer("Playback Volume", percent * 255 / 100);
-	uac1_write_mixer("Speaker Playback Volume", percent * 127 / 100);
-	uac1_write_mixer("Headphone Playback Volume", percent * 127 / 100);
+	if (g_uac_muted || g_uac_range_q8 <= 0
+	    || g_uac_att_q8 >= g_uac_range_q8) {
+		/* 静音或主机音量拉到最低：输出直接关掉 */
+		level = 0;
+	} else {
+		/* Speaker/Headphone 每档 1dB、127 为 0dB，按主机衰减量下调 */
+		level = 127 - g_uac_att_q8 / 256;
+		if (level < 0)
+			level = 0;
+	}
+
+	uac1_write_mixer("Playback Volume", 255);
+	uac1_write_mixer("Speaker Playback Volume", level);
+	uac1_write_mixer("Headphone Playback Volume", level);
 }
 
 static int uac1_set_volume_cmd(struct usb_audio_control *con, u8 cmd, int value)
@@ -881,7 +888,7 @@ static int uac1_set_volume_cmd(struct usb_audio_control *con, u8 cmd, int value)
 	con->data[cmd] = value;
 
 	if (cmd == UAC__CUR) {
-		g_uac_percent = uac1_usb_to_percent(value);
+		uac1_update_volume(value);
 		schedule_work(&g_uac_mixer_work);
 	}
 
