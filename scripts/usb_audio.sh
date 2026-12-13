@@ -62,6 +62,8 @@ setup_gadget() {
         echo 1 > "$G/functions/hid.usb0/protocol"
         echo 1 > "$G/functions/hid.usb0/subclass"
         echo 8 > "$G/functions/hid.usb0/report_length"
+    fi
+    if [ ! -s "$G/functions/hid.usb0/report_desc" ]; then
         write_hid_report_desc
     fi
     [ -L "$G/configs/c.1/hid.usb0" ] || ln -s "$G/functions/hid.usb0" "$G/configs/c.1/" 2>/dev/null
@@ -79,6 +81,8 @@ unbind_udc() {
 
 case "$1" in
     enable)
+        # 先解绑再重新绑定，确保新增的 HID 功能也会生效
+        unbind_udc
         setup_gadget
         if bind_udc; then set_enabled 1; exit 0; fi
         exit 1
