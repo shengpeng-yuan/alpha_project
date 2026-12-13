@@ -5,6 +5,8 @@
 #include <QNetworkInterface>
 #include <QStringList>
 
+#include <sys/statvfs.h>
+
 namespace SysInfo {
 
 QString primaryIpv4()
@@ -56,6 +58,40 @@ QString formatUptime(double seconds)
     if (days > 0)
         return QStringLiteral("%1 天 %2 小时").arg(days).arg(hours);
     return QStringLiteral("%1 小时 %2 分").arg(hours).arg(minutes);
+}
+
+static bool diskStat(unsigned long long &freeBytes, unsigned long long &totalBytes)
+{
+    struct statvfs info;
+    if (::statvfs("/", &info) != 0)
+        return false;
+    const unsigned long long unit = info.f_frsize ? info.f_frsize : info.f_bsize;
+    freeBytes = static_cast<unsigned long long>(info.f_bavail) * unit;
+    totalBytes = static_cast<unsigned long long>(info.f_blocks) * unit;
+    return true;
+}
+
+static QString formatGb(unsigned long long bytes)
+{
+    return QStringLiteral("%1 GB").arg(bytes / 1024.0 / 1024.0 / 1024.0, 0, 'f', 1);
+}
+
+QString diskFreeText()
+{
+    unsigned long long freeBytes = 0;
+    unsigned long long totalBytes = 0;
+    if (!diskStat(freeBytes, totalBytes))
+        return QStringLiteral("--");
+    return formatGb(freeBytes);
+}
+
+QString diskTotalText()
+{
+    unsigned long long freeBytes = 0;
+    unsigned long long totalBytes = 0;
+    if (!diskStat(freeBytes, totalBytes))
+        return QStringLiteral("--");
+    return formatGb(totalBytes);
 }
 
 } // namespace SysInfo

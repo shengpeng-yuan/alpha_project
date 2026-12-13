@@ -87,12 +87,21 @@ def main():
         print(err)
         sys.exit(code)
 
+    # 先停掉正在运行的程序，否则写入会因 ETXTBSY 失败
+    run(board, "pkill alpha_terminal 2>/dev/null; sleep 1")
+
     put_bytes(board, binary, f"{BOARD_APP_DIR}/alpha_terminal")
     put_bytes(board, runner, f"{BOARD_APP_DIR}/run_on_board.sh")
     code, out, err = run(board, f"chmod +x {BOARD_APP_DIR}/alpha_terminal {BOARD_APP_DIR}/run_on_board.sh")
     if code != 0:
         print(err)
         sys.exit(code)
+
+    code, out, err = run(board, f"wc -c < {BOARD_APP_DIR}/alpha_terminal")
+    print(f"[deploy] remote size: {out.strip()} bytes (local {len(binary)})")
+    if out.strip() != str(len(binary)):
+        print("[deploy] size mismatch, abort")
+        sys.exit(1)
 
     print(f"[deploy] uploaded {len(binary)} bytes -> {args.board_ip}:{BOARD_APP_DIR}")
 

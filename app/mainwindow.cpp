@@ -12,6 +12,7 @@
 #include <QVBoxLayout>
 
 #include "pages/dashboardpage.h"
+#include "pages/peripheralpage.h"
 #include "pages/placeholderpage.h"
 
 MainWindow::MainWindow(QWidget *parent)
@@ -42,11 +43,12 @@ MainWindow::MainWindow(QWidget *parent)
     stack_ = new QStackedWidget(this);
     stack_->addWidget(new DashboardPage(stack_));
     stack_->addWidget(new PlaceholderPage(tr("传感器"),
-                                          tr("M3 阶段实现：AP3216C 环境光 / ICM20608 六轴 / ADC 实时曲线"),
+                                          tr("M3 阶段实现：AP3216C 环境光 / ICM20608 六轴实时曲线"),
                                           stack_));
     stack_->addWidget(new PlaceholderPage(tr("媒体"),
                                           tr("M5 阶段实现：WM8960 音频播放、音量调节与提示音"),
                                           stack_));
+    stack_->addWidget(new PeripheralPage(stack_));
     rootLayout->addWidget(stack_, 1);
 
     // 底部导航
@@ -63,6 +65,7 @@ MainWindow::MainWindow(QWidget *parent)
         addNavButton(navBar, tr("仪表盘"), 0),
         addNavButton(navBar, tr("传感器"), 1),
         addNavButton(navBar, tr("媒体"), 2),
+        addNavButton(navBar, tr("外设"), 3),
     };
     for (QPushButton *button : buttons) {
         group->addButton(button);
@@ -115,6 +118,9 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
         break;
     case Qt::Key_3:
         switchPage(2);
+        break;
+    case Qt::Key_4:
+        switchPage(3);
         break;
     default:
         QWidget::keyPressEvent(event);

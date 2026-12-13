@@ -16,6 +16,10 @@ double socTempCelsius();
 
 QString formatUptime(double seconds);
 
+// 根文件系统剩余/总容量（GB 字符串），失败返回 "--"
+QString diskFreeText();
+QString diskTotalText();
+
 } // namespace SysInfo
 
 #endif // SYSINFO_H

@@ -6,6 +6,7 @@ export QT_QPA_PLATFORM=linuxfb:fb=/dev/fb0
 export QT_QPA_PLATFORM_PLUGIN_PATH=/usr/lib/plugins/platforms
 export QT_QPA_GENERIC_PLUGINS=evdevtouch:/dev/input/event1
 export QT_QPA_FONTDIR=/usr/share/fonts/ttf
+export TZ=CST-8
 
 # 根据 input 设备名自动找触摸屏
 for ev in /dev/input/event*; do

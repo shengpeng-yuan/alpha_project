@@ -36,9 +36,8 @@ DashboardPage::DashboardPage(QWidget *parent)
                                             ->findChild<QLabel *>("cardValue"));
 
     // 第二行
-    addCard(grid, 1, 0, tr("ADC 电压"), "-- V", tr("电位器通道"));
-    adcValue_ = qobject_cast<QLabel *>(grid->itemAtPosition(1, 0)->widget()
-                                           ->findChild<QLabel *>("cardValue"));
+    storageValue_ = addCard(grid, 1, 0, tr("存储"), "--", tr("--"));
+    storageSub_ = qobject_cast<QLabel *>(storageValue_->parentWidget()->findChild<QLabel *>("cardSub"));
 
     netValue_ = addCard(grid, 1, 1, tr("网络"), "--", tr("未连接"));
     netSub_ = qobject_cast<QLabel *>(netValue_->parentWidget()->findChild<QLabel *>("cardSub"));
@@ -96,4 +95,7 @@ void DashboardPage::refresh()
     sysValue_->setText(temp >= 0 ? QStringLiteral("%1 ℃").arg(temp, 0, 'f', 1)
                                  : QStringLiteral("-- ℃"));
     sysSub_->setText(tr("运行 %1").arg(SysInfo::formatUptime(SysInfo::uptimeSeconds())));
+
+    storageValue_->setText(SysInfo::diskFreeText());
+    storageSub_->setText(tr("共 %1").arg(SysInfo::diskTotalText()));
 }

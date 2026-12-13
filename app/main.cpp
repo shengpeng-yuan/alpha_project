@@ -77,6 +77,35 @@ int main(int argc, char *argv[])
             background: #1f6feb;
             color: #ffffff;
         }
+        QPushButton#actionButton {
+            background: #1f6feb;
+            border: none;
+            border-radius: 8px;
+            color: #ffffff;
+            font-size: 16px;
+        }
+        QPushButton#actionButton:checked {
+            background: #2ea043;
+        }
+        QPushButton#actionButton:disabled {
+            background: #2a3442;
+            color: #6f8299;
+        }
+        QSlider::groove:horizontal {
+            height: 8px;
+            background: #24303f;
+            border-radius: 4px;
+        }
+        QSlider::sub-page:horizontal {
+            background: #1f6feb;
+            border-radius: 4px;
+        }
+        QSlider::handle:horizontal {
+            width: 24px;
+            margin: -8px 0;
+            border-radius: 12px;
+            background: #3ea6ff;
+        }
         QLabel#pageTitle {
             font-size: 26px;
             font-weight: bold;

@@ -24,7 +24,8 @@ private:
     QLabel *timeSub_ = nullptr;
     QLabel *lightValue_ = nullptr;
     QLabel *poseValue_ = nullptr;
-    QLabel *adcValue_ = nullptr;
+    QLabel *storageValue_ = nullptr;
+    QLabel *storageSub_ = nullptr;
     QLabel *netValue_ = nullptr;
     QLabel *netSub_ = nullptr;
     QLabel *sysValue_ = nullptr;
