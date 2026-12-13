@@ -25,7 +25,7 @@ AudioPlayer::AudioPlayer(QObject *parent)
                        QStringLiteral("name=Right Output Mixer PCM Playback Switch"),
                        QStringLiteral("on")});
 
-    setVolume(80);
+    setVolume(100);
 }
 
 AudioPlayer::~AudioPlayer()
@@ -43,14 +43,25 @@ bool AudioPlayer::play(const QString &filePath)
     }
 
     process_ = new QProcess(this);
+    // 子进程日志直接输出到应用日志，避免管道缓冲区塞满
+    process_->setProcessChannelMode(QProcess::ForwardedChannels);
+    stopping_ = false;
     connect(process_, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
-            [this](int, QProcess::ExitStatus) {
+            [this](int code, QProcess::ExitStatus status) {
+                const bool failed = !stopping_
+                                    && (status != QProcess::NormalExit || code != 0);
                 if (process_) {
                     process_->deleteLater();
                     process_ = nullptr;
                 }
+                if (failed)
+                    emit errorOccurred(tr("播放失败（退出码 %1）").arg(code));
                 emit finished();
             });
+    connect(process_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            emit errorOccurred(tr("播放器启动失败"));
+    });
 
     const QString suffix = QFileInfo(filePath).suffix().toLower();
     if (suffix == QStringLiteral("wav")) {
@@ -76,6 +87,7 @@ void AudioPlayer::stop()
 {
     if (!process_)
         return;
+    stopping_ = true;
     process_->kill();
     process_->waitForFinished(1000);
     process_->deleteLater();

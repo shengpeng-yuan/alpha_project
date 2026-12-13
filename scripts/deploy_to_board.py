@@ -28,6 +28,7 @@ VM_HOST = "vm.alpha"
 VM_USER = "alientek"
 VM_PASSWORD = "123456"
 VM_BIN = "/home/alientek/Desktop/alpha_project/app/build/alpha_terminal"
+VM_UAC_KO = "/home/alientek/Desktop/alpha_project/driver/uac1/usb_f_uac1.ko"
 
 BOARD_APP_DIR = "/root/alpha_terminal"
 
@@ -66,12 +67,20 @@ def main():
 
     project_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-    # 1. 从虚拟机取二进制
+    # 1. 从虚拟机取二进制和 UAC1 模块
     vm = connect(VM_HOST, VM_USER, VM_PASSWORD)
+    uac_bytes = b""
     with tempfile.TemporaryDirectory() as tmp:
         local_bin = os.path.join(tmp, "alpha_terminal")
         sftp = vm.open_sftp()
         sftp.get(VM_BIN, local_bin)
+        try:
+            local_uac = os.path.join(tmp, "usb_f_uac1.ko")
+            sftp.get(VM_UAC_KO, local_uac)
+            with open(local_uac, "rb") as f:
+                uac_bytes = f.read()
+        except IOError:
+            print("[deploy] warning: usb_f_uac1.ko not found on VM")
         sftp.close()
         vm.close()
         with open(local_bin, "rb") as f:
@@ -79,6 +88,8 @@ def main():
 
     with open(os.path.join(project_dir, "scripts", "run_on_board.sh"), "rb") as f:
         runner = f.read()
+    with open(os.path.join(project_dir, "scripts", "usb_audio.sh"), "rb") as f:
+        usb_script = f.read()
 
     # 2. 部署到开发板
     board = connect(args.board_ip, args.user, args.password)
@@ -91,8 +102,12 @@ def main():
     run(board, "pkill alpha_terminal 2>/dev/null; sleep 1; /sbin/rmmod icm20608 2>/dev/null; sleep 1")
 
     put_bytes(board, binary, f"{BOARD_APP_DIR}/alpha_terminal")
+    if uac_bytes:
+        put_bytes(board, uac_bytes, f"{BOARD_APP_DIR}/usb_f_uac1.ko")
     put_bytes(board, runner, f"{BOARD_APP_DIR}/run_on_board.sh")
-    code, out, err = run(board, f"chmod +x {BOARD_APP_DIR}/alpha_terminal {BOARD_APP_DIR}/run_on_board.sh")
+    put_bytes(board, usb_script, f"{BOARD_APP_DIR}/usb_audio.sh")
+    run(board, "rm -f /root/alpha_terminal/usb_f_uac2.ko")
+    code, out, err = run(board, f"chmod +x {BOARD_APP_DIR}/alpha_terminal {BOARD_APP_DIR}/run_on_board.sh {BOARD_APP_DIR}/usb_audio.sh")
     if code != 0:
         print(err)
         sys.exit(code)
@@ -102,6 +117,13 @@ def main():
     if out.strip() != str(len(binary)):
         print("[deploy] size mismatch, abort")
         sys.exit(1)
+
+    if uac_bytes:
+        code, out, err = run(board, f"wc -c < {BOARD_APP_DIR}/usb_f_uac1.ko")
+        print(f"[deploy] uac module size: {out.strip()} bytes (local {len(uac_bytes)})")
+        if out.strip() != str(len(uac_bytes)):
+            print("[deploy] uac size mismatch, abort")
+            sys.exit(1)
 
     # 上传音频资源
     sound_dir = os.path.join(project_dir, "app", "assets", "sounds")

@@ -26,4 +26,9 @@ done
 # 关闭控制台光标闪烁对 framebuffer 的干扰
 echo 0 > /sys/class/graphics/fbcon/cursor_blink 2>/dev/null
 
+# 按配置决定是否开机自动建立 USB 声卡
+if [ -x "$APP_DIR/usb_audio.sh" ]; then
+    "$APP_DIR/usb_audio.sh" autostart >/dev/null 2>&1
+fi
+
 exec "$APP_DIR/alpha_terminal"

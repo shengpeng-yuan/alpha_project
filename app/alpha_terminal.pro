@@ -21,6 +21,7 @@ SOURCES += \
     hal/sensorhub.cpp \
     hal/audioplayer.cpp \
     hal/sdcard.cpp \
+    hal/usbaudio.cpp \
     pages/dashboardpage.cpp \
     pages/peripheralpage.cpp \
     pages/sensorpage.cpp \
@@ -38,6 +39,7 @@ HEADERS += \
     hal/sensorhub.h \
     hal/audioplayer.h \
     hal/sdcard.h \
+    hal/usbaudio.h \
     pages/dashboardpage.h \
     pages/peripheralpage.h \
     pages/sensorpage.h \

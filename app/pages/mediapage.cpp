@@ -9,12 +9,14 @@
 #include <QListWidget>
 #include <QListWidgetItem>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QSlider>
 #include <QTabWidget>
 #include <QTimer>
 #include <QVBoxLayout>
 
 #include "hal/sdcard.h"
+#include "hal/usbaudio.h"
 
 namespace {
 const char *kAudioSuffixes[] = {"wav", "mp3", "flac", "ogg", "oga"};
@@ -50,7 +52,7 @@ MediaPage::MediaPage(QWidget *parent)
     statusLayout->addWidget(statusLabel_);
     rootLayout->addWidget(statusCard);
 
-    // 两个标签页：内置音频 / SD 卡
+    // 三个标签页：内置音频 / SD 卡 / USB 声卡
     tabs_ = new QTabWidget(this);
     tabs_->setObjectName("mediaTabs");
 
@@ -58,6 +60,7 @@ MediaPage::MediaPage(QWidget *parent)
     setupBuiltinList(builtinPage);
     tabs_->addTab(builtinPage, tr("内置音频"));
     tabs_->addTab(createSdPage(), tr("SD 卡"));
+    tabs_->addTab(createUacPage(), tr("USB 声卡"));
     rootLayout->addWidget(tabs_, 1);
 
     // 控制区
@@ -79,9 +82,9 @@ MediaPage::MediaPage(QWidget *parent)
     volumeTitle->setObjectName("cardTitle");
     volumeSlider_ = new QSlider(Qt::Horizontal, controlCard);
     volumeSlider_->setRange(0, 100);
-    volumeSlider_->setValue(80);
+    volumeSlider_->setValue(100);
     volumeSlider_->setMinimumWidth(220);
-    volumeLabel_ = new QLabel(QStringLiteral("80%"), controlCard);
+    volumeLabel_ = new QLabel(QStringLiteral("100%"), controlCard);
     volumeLabel_->setObjectName("cardSub");
 
     controlLayout->addWidget(playButton_);
@@ -103,6 +106,24 @@ MediaPage::MediaPage(QWidget *parent)
     connect(tabs_, &QTabWidget::currentChanged, this, [this](int index) {
         if (index == 1)
             refreshSdList();
+        else if (index == 2)
+            refreshUacStatus();
+    });
+
+    // 主音量与 USB 声卡音量滑块同步（同一套硬件 mixer）
+    if (uacVolumeSlider_) {
+        QSignalBlocker blocker(uacVolumeSlider_);
+        uacVolumeSlider_->setValue(volumeSlider_->value());
+        if (uacVolumeLabel_)
+            uacVolumeLabel_->setText(tr("USB 声卡音量 %1%").arg(volumeSlider_->value()));
+    }
+    connect(volumeSlider_, &QSlider::valueChanged, this, [this](int value) {
+        if (uacVolumeSlider_) {
+            QSignalBlocker blocker(uacVolumeSlider_);
+            uacVolumeSlider_->setValue(value);
+        }
+        if (uacVolumeLabel_)
+            uacVolumeLabel_->setText(QStringLiteral("%1%").arg(value));
     });
 
     volumeTimer_ = new QTimer(this);
@@ -110,7 +131,13 @@ MediaPage::MediaPage(QWidget *parent)
     volumeTimer_->setInterval(150);
     connect(volumeTimer_, &QTimer::timeout, this, &MediaPage::applyVolume);
 
+    uacTimer_ = new QTimer(this);
+    uacTimer_->setInterval(2000);
+    connect(uacTimer_, &QTimer::timeout, this, &MediaPage::refreshUacStatus);
+    uacTimer_->start();
+
     refreshSdList();
+    refreshUacStatus();
 }
 
 void MediaPage::setupBuiltinList(QWidget *page)
@@ -172,6 +199,54 @@ QWidget *MediaPage::createSdPage()
     connect(sdUpButton_, &QPushButton::clicked, this, &MediaPage::goSdUp);
     connect(sdRefreshButton_, &QPushButton::clicked, this, &MediaPage::refreshSdList);
     connect(sdList_, &QListWidget::itemDoubleClicked, this, &MediaPage::onSdDoubleClicked);
+    return page;
+}
+
+QWidget *MediaPage::createUacPage()
+{
+    auto *page = new QWidget(tabs_);
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(20, 18, 20, 18);
+    layout->setSpacing(12);
+
+    auto *title = new QLabel(tr("USB 声卡（UAC1）"), page);
+    title->setObjectName("cardTitle");
+    uacStatusLabel_ = new QLabel(page);
+    uacStatusLabel_->setObjectName("pageTitle");
+    uacFormatLabel_ = new QLabel(page);
+    uacFormatLabel_->setObjectName("cardSub");
+
+    uacToggleButton_ = new QPushButton(page);
+    uacToggleButton_->setObjectName("actionButton");
+    uacToggleButton_->setMinimumHeight(52);
+
+    uacVolumeLabel_ = new QLabel(tr("USB 声卡音量 100%"), page);
+    uacVolumeLabel_->setObjectName("cardTitle");
+    uacVolumeSlider_ = new QSlider(Qt::Horizontal, page);
+    uacVolumeSlider_->setRange(0, 100);
+    uacVolumeSlider_->setValue(100);
+    uacVolumeSlider_->setMinimumWidth(260);
+
+    auto *hint = new QLabel(tr("启用后，电脑播放的音频会从开发板喇叭/耳机输出；"
+                               "播放本地音乐时会自动停用 USB 声卡以避免占用冲突。"
+                               "音量与底部主音量共用硬件 mixer。"),
+                            page);
+    hint->setObjectName("pageHint");
+    hint->setWordWrap(true);
+
+    layout->addWidget(title);
+    layout->addWidget(uacStatusLabel_);
+    layout->addWidget(uacFormatLabel_);
+    layout->addSpacing(4);
+    layout->addWidget(uacToggleButton_);
+    layout->addSpacing(6);
+    layout->addWidget(uacVolumeLabel_);
+    layout->addWidget(uacVolumeSlider_);
+    layout->addStretch();
+    layout->addWidget(hint);
+
+    connect(uacToggleButton_, &QPushButton::clicked, this, &MediaPage::onUacToggle);
+    connect(uacVolumeSlider_, &QSlider::valueChanged, this, &MediaPage::onUacVolumeChanged);
     return page;
 }
 
@@ -239,10 +314,11 @@ bool MediaPage::itemIsDir(QListWidgetItem *item) const
 
 QListWidgetItem *MediaPage::currentItem() const
 {
-    if (tabs_->currentIndex() == 1) {
+    if (tabs_->currentIndex() == 0)
+        return builtinList_->currentItem();
+    if (tabs_->currentIndex() == 1)
         return sdList_->currentItem();
-    }
-    return builtinList_->currentItem();
+    return nullptr;
 }
 
 void MediaPage::onSdDoubleClicked(QListWidgetItem *item)
@@ -272,6 +348,12 @@ void MediaPage::playSelected()
 
 void MediaPage::playFile(const QString &path, const QString &title)
 {
+    // USB 声卡会独占 WM8960 播放设备，本地播放前自动停用
+    if (UsbAudio::isEnabled()) {
+        UsbAudio::setEnabled(false);
+        refreshUacStatus();
+    }
+
     stopPlayback();
     if (player_.play(path))
         statusLabel_->setText(tr("正在播放：%1").arg(title));
@@ -298,4 +380,47 @@ void MediaPage::onPlaybackFinished()
 {
     if (!player_.isPlaying())
         statusLabel_->setText(tr("播放结束"));
+}
+
+void MediaPage::onUacToggle()
+{
+    const bool currentlyEnabled = UsbAudio::isEnabled();
+    if (currentlyEnabled) {
+        UsbAudio::setEnabled(false);
+        statusLabel_->setText(tr("USB 声卡已停用"));
+    } else {
+        stopPlayback();
+        if (UsbAudio::setEnabled(true)) {
+            player_.setVolume(volumeSlider_->value());
+            statusLabel_->setText(tr("USB 声卡已启用"));
+        } else {
+            statusLabel_->setText(tr("USB 声卡启用失败（音频设备被占用）"));
+        }
+    }
+    refreshUacStatus();
+}
+
+void MediaPage::refreshUacStatus()
+{
+    if (!uacStatusLabel_ || !uacToggleButton_ || !uacFormatLabel_)
+        return;
+    const bool enabled = UsbAudio::isEnabled();
+    uacStatusLabel_->setText(UsbAudio::stateText());
+    uacFormatLabel_->setText(tr("格式：%1（Windows 免驱）").arg(UsbAudio::formatText()));
+    uacToggleButton_->setText(enabled ? tr("停用 USB 声卡") : tr("启用 USB 声卡"));
+}
+
+void MediaPage::onUacVolumeChanged(int value)
+{
+    if (uacVolumeLabel_)
+        uacVolumeLabel_->setText(tr("USB 声卡音量 %1%").arg(value));
+    if (!volumeSlider_)
+        return;
+
+    {
+        QSignalBlocker blocker(volumeSlider_);
+        volumeSlider_->setValue(value);
+    }
+    volumeLabel_->setText(QStringLiteral("%1%").arg(value));
+    applyVolume();
 }

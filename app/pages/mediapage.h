@@ -29,10 +29,14 @@ private slots:
     void refreshSdList();
     void goSdUp();
     void onSdDoubleClicked(QListWidgetItem *item);
+    void onUacToggle();
+    void refreshUacStatus();
+    void onUacVolumeChanged(int value);
 
 private:
     void setupBuiltinList(QWidget *page);
     QWidget *createSdPage();
+    QWidget *createUacPage();
     void loadSdDirectory(const QString &dir);
     void playFile(const QString &path, const QString &title);
     QListWidgetItem *currentItem() const;
@@ -51,6 +55,12 @@ private:
     QLabel *volumeLabel_ = nullptr;
     QLabel *statusLabel_ = nullptr;
     QTimer *volumeTimer_ = nullptr;
+    QLabel *uacStatusLabel_ = nullptr;
+    QLabel *uacFormatLabel_ = nullptr;
+    QPushButton *uacToggleButton_ = nullptr;
+    QSlider *uacVolumeSlider_ = nullptr;
+    QLabel *uacVolumeLabel_ = nullptr;
+    QTimer *uacTimer_ = nullptr;
     QString sdRoot_;
     QString sdCurrentDir_;
 };

@@ -26,6 +26,7 @@ signals:
 
 private:
     QProcess *process_ = nullptr;
+    bool stopping_ = false;
 };
 
 #endif // AUDIOPLAYER_H

@@ -16,3 +16,15 @@ make -j4
 
 echo "--- build result ---"
 file "$PROJ_DIR/app/build/alpha_terminal"
+
+echo "--- build usb_f_uac1 kernel module ---"
+KERNEL_DIR=/home/alientek/alpha/alientek-alpha/kernel-alientek
+UTS_RELEASE="$KERNEL_DIR/include/generated/utsrelease.h"
+if ! grep -q '4.1.15-g3dc0a4b' "$UTS_RELEASE"; then
+    cp -a "$UTS_RELEASE" "$UTS_RELEASE.bak"
+    echo '#define UTS_RELEASE "4.1.15-g3dc0a4b"' > "$UTS_RELEASE"
+fi
+make -C "$KERNEL_DIR" M="$PROJ_DIR/driver/uac1" \
+    ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- modules
+ls -l "$PROJ_DIR/driver/uac1/usb_f_uac1.ko"
+strings "$PROJ_DIR/driver/uac1/usb_f_uac1.ko" | grep -m1 vermagic || true

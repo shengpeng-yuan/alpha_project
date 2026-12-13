@@ -4,6 +4,7 @@
 #include <QFont>
 #include <QFontDatabase>
 #include <QStringList>
+#include <QTextCodec>
 #include <QTimer>
 
 #include <cstdio>
@@ -18,6 +19,9 @@
 
 int main(int argc, char *argv[])
 {
+    // 板子系统 locale 是 POSIX，强制 Qt 使用 UTF-8，保证中文文件名可用
+    QTextCodec::setCodecForLocale(QTextCodec::codecForName("UTF-8"));
+
     // SD 卡检测自检
     if (argc > 1 && std::strcmp(argv[1], "--sd-test") == 0) {
         const QString mountPoint = SdCard::mountPoint();
