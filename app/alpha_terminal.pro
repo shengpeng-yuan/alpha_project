@@ -24,11 +24,13 @@ SOURCES += \
     hal/usbaudio.cpp \
     hal/wifimanager.cpp \
     hal/statusserver.cpp \
+    hal/hidkeyboard.cpp \
     pages/dashboardpage.cpp \
     pages/peripheralpage.cpp \
     pages/sensorpage.cpp \
     pages/mediapage.cpp \
-    pages/networkpage.cpp
+    pages/networkpage.cpp \
+    pages/keyboardpage.cpp
 
 HEADERS += \
     mainwindow.h \
@@ -45,8 +47,10 @@ HEADERS += \
     hal/usbaudio.h \
     hal/wifimanager.h \
     hal/statusserver.h \
+    hal/hidkeyboard.h \
     pages/dashboardpage.h \
     pages/peripheralpage.h \
     pages/sensorpage.h \
     pages/mediapage.h \
-    pages/networkpage.h
+    pages/networkpage.h \
+    pages/keyboardpage.h

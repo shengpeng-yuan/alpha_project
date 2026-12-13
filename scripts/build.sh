@@ -28,3 +28,9 @@ make -C "$KERNEL_DIR" M="$PROJ_DIR/driver/uac1" \
     ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- modules
 ls -l "$PROJ_DIR/driver/uac1/usb_f_uac1.ko"
 strings "$PROJ_DIR/driver/uac1/usb_f_uac1.ko" | grep -m1 vermagic || true
+
+echo "--- build usb_f_hid kernel module ---"
+make -C "$KERNEL_DIR" M="$PROJ_DIR/driver/hid" \
+    ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- modules
+ls -l "$PROJ_DIR/driver/hid/usb_f_hid.ko"
+strings "$PROJ_DIR/driver/hid/usb_f_hid.ko" | grep -m1 vermagic || true

@@ -27,7 +27,13 @@ load_modules() {
     [ -d /sys/module/configfs ] || /sbin/insmod "/lib/modules/$KREL/kernel/fs/configfs/configfs.ko" 2>/dev/null
     [ -d /sys/module/libcomposite ] || /sbin/insmod "/lib/modules/$KREL/kernel/drivers/usb/gadget/libcomposite.ko" 2>/dev/null
     [ -d /sys/module/usb_f_uac1 ] || /sbin/insmod "$APP_DIR/usb_f_uac1.ko" 2>/dev/null
+    [ -d /sys/module/usb_f_hid ] || /sbin/insmod "$APP_DIR/usb_f_hid.ko" 2>/dev/null
     /bin/mount -t configfs none /sys/kernel/config 2>/dev/null
+}
+
+write_hid_report_desc() {
+    printf '\005\001\011\006\241\001\005\007\031\340\051\347\025\000\045\001\165\001\225\010\201\002\225\001\165\010\201\001\225\005\165\001\005\010\031\001\051\005\221\002\225\001\165\003\221\001\225\006\165\010\025\000\045\145\005\007\031\000\051\145\201\000\300' \
+        > "$G/functions/hid.usb0/report_desc"
 }
 
 setup_gadget() {
@@ -42,9 +48,23 @@ setup_gadget() {
         echo 12345678 > "$G/strings/0x409/serialnumber"
         mkdir -p "$G/configs/c.1/strings/0x409"
         echo UAC1 > "$G/configs/c.1/strings/0x409/configuration"
-        mkdir -p "$G/functions/uac1.0"
-        ln -s "$G/functions/uac1.0" "$G/configs/c.1/" 2>/dev/null
     fi
+
+    # UAC1 声卡功能
+    if [ ! -d "$G/functions/uac1.0" ]; then
+        mkdir -p "$G/functions/uac1.0"
+    fi
+    [ -L "$G/configs/c.1/uac1.0" ] || ln -s "$G/functions/uac1.0" "$G/configs/c.1/" 2>/dev/null
+
+    # HID 键盘功能（8 字节启动键盘报告）
+    if [ ! -d "$G/functions/hid.usb0" ]; then
+        mkdir -p "$G/functions/hid.usb0"
+        echo 1 > "$G/functions/hid.usb0/protocol"
+        echo 1 > "$G/functions/hid.usb0/subclass"
+        echo 8 > "$G/functions/hid.usb0/report_length"
+        write_hid_report_desc
+    fi
+    [ -L "$G/configs/c.1/hid.usb0" ] || ln -s "$G/functions/hid.usb0" "$G/configs/c.1/" 2>/dev/null
 }
 
 bind_udc() {

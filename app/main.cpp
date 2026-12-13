@@ -240,6 +240,24 @@ int main(int argc, char *argv[])
             padding: 6px 16px;
             font-size: 15px;
         }
+        QPushButton#keyButton {
+            background: #1b2532;
+            border: 1px solid #24303f;
+            border-radius: 8px;
+            color: #e6edf7;
+            font-size: 16px;
+        }
+        QPushButton#keyButton:pressed {
+            background: #1f6feb;
+        }
+        QPushButton#keyButton:checked {
+            background: #2ea043;
+            color: #ffffff;
+        }
+        QPushButton#keyButton:disabled {
+            background: #151d28;
+            color: #6f8299;
+        }
         QLabel#pageHint {
             font-size: 14px;
             color: #8fa3b8;

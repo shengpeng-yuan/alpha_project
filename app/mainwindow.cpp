@@ -14,6 +14,7 @@
 #include "hal/sensorhub.h"
 #include "hal/statusserver.h"
 #include "pages/dashboardpage.h"
+#include "pages/keyboardpage.h"
 #include "pages/mediapage.h"
 #include "pages/networkpage.h"
 #include "pages/peripheralpage.h"
@@ -50,6 +51,7 @@ MainWindow::MainWindow(QWidget *parent)
     stack_->addWidget(new MediaPage(stack_));
     stack_->addWidget(new PeripheralPage(stack_));
     stack_->addWidget(new NetworkPage(stack_));
+    stack_->addWidget(new KeyboardPage(stack_));
     rootLayout->addWidget(stack_, 1);
 
     // 周期发布状态页到 /run/alpha_www，由板载 nginx 提供 HTTP 访问
@@ -71,6 +73,7 @@ MainWindow::MainWindow(QWidget *parent)
         addNavButton(navBar, tr("媒体"), 2),
         addNavButton(navBar, tr("外设"), 3),
         addNavButton(navBar, tr("网络"), 4),
+        addNavButton(navBar, tr("键盘"), 5),
     };
     for (QPushButton *button : buttons) {
         group->addButton(button);
@@ -129,6 +132,9 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
         break;
     case Qt::Key_5:
         switchPage(4);
+        break;
+    case Qt::Key_6:
+        switchPage(5);
         break;
     default:
         QWidget::keyPressEvent(event);

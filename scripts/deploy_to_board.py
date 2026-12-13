@@ -29,6 +29,7 @@ VM_USER = "alientek"
 VM_PASSWORD = "123456"
 VM_BIN = "/home/alientek/Desktop/alpha_project/app/build/alpha_terminal"
 VM_UAC_KO = "/home/alientek/Desktop/alpha_project/driver/uac1/usb_f_uac1.ko"
+VM_HID_KO = "/home/alientek/Desktop/alpha_project/driver/hid/usb_f_hid.ko"
 
 BOARD_APP_DIR = "/root/alpha_terminal"
 
@@ -67,9 +68,10 @@ def main():
 
     project_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-    # 1. 从虚拟机取二进制和 UAC1 模块
+    # 1. 从虚拟机取二进制和内核模块
     vm = connect(VM_HOST, VM_USER, VM_PASSWORD)
     uac_bytes = b""
+    hid_bytes = b""
     with tempfile.TemporaryDirectory() as tmp:
         local_bin = os.path.join(tmp, "alpha_terminal")
         sftp = vm.open_sftp()
@@ -81,6 +83,13 @@ def main():
                 uac_bytes = f.read()
         except IOError:
             print("[deploy] warning: usb_f_uac1.ko not found on VM")
+        try:
+            local_hid = os.path.join(tmp, "usb_f_hid.ko")
+            sftp.get(VM_HID_KO, local_hid)
+            with open(local_hid, "rb") as f:
+                hid_bytes = f.read()
+        except IOError:
+            print("[deploy] warning: usb_f_hid.ko not found on VM")
         sftp.close()
         vm.close()
         with open(local_bin, "rb") as f:
@@ -104,6 +113,8 @@ def main():
     put_bytes(board, binary, f"{BOARD_APP_DIR}/alpha_terminal")
     if uac_bytes:
         put_bytes(board, uac_bytes, f"{BOARD_APP_DIR}/usb_f_uac1.ko")
+    if hid_bytes:
+        put_bytes(board, hid_bytes, f"{BOARD_APP_DIR}/usb_f_hid.ko")
     put_bytes(board, runner, f"{BOARD_APP_DIR}/run_on_board.sh")
     put_bytes(board, usb_script, f"{BOARD_APP_DIR}/usb_audio.sh")
     run(board, "rm -f /root/alpha_terminal/usb_f_uac2.ko")
@@ -123,6 +134,13 @@ def main():
         print(f"[deploy] uac module size: {out.strip()} bytes (local {len(uac_bytes)})")
         if out.strip() != str(len(uac_bytes)):
             print("[deploy] uac size mismatch, abort")
+            sys.exit(1)
+
+    if hid_bytes:
+        code, out, err = run(board, f"wc -c < {BOARD_APP_DIR}/usb_f_hid.ko")
+        print(f"[deploy] hid module size: {out.strip()} bytes (local {len(hid_bytes)})")
+        if out.strip() != str(len(hid_bytes)):
+            print("[deploy] hid size mismatch, abort")
             sys.exit(1)
 
     # 上传音频资源
