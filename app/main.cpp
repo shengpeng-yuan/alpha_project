@@ -3,10 +3,36 @@
 #include <QFontDatabase>
 #include <QStringList>
 
+#include <cstdio>
+#include <cstring>
+#include <unistd.h>
+
+#include "hal/ap3216c.h"
+#include "hal/icm20608.h"
 #include "mainwindow.h"
 
 int main(int argc, char *argv[])
 {
+    // 命令行自检模式：不需要图形界面，方便 SSH 下验证传感器
+    if (argc > 1 && std::strcmp(argv[1], "--sensor-test") == 0) {
+        Ap3216c ap;
+        Icm20608 icm;
+        std::printf("ap3216c valid=%d  icm20608 valid=%d\n", ap.isValid(), icm.isValid());
+        for (int i = 0; i < 5; ++i) {
+            unsigned short ir = 0, als = 0, ps = 0;
+            if (ap.read(ir, als, ps))
+                std::printf("AP  ir=%u als=%u ps=%u\n", ir, als, ps);
+
+            Icm20608::Sample sample;
+            if (icm.read(sample))
+                std::printf("ICM ax=%.2f ay=%.2f az=%.2f  gx=%.1f gy=%.1f gz=%.1f  temp=%.1f\n",
+                            sample.accel[0], sample.accel[1], sample.accel[2],
+                            sample.gyro[0], sample.gyro[1], sample.gyro[2], sample.temp);
+            ::usleep(200 * 1000);
+        }
+        return 0;
+    }
+
     QApplication app(argc, argv);
     app.setApplicationName("alpha_terminal");
 

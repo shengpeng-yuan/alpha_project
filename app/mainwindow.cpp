@@ -11,9 +11,11 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include "hal/sensorhub.h"
 #include "pages/dashboardpage.h"
 #include "pages/peripheralpage.h"
 #include "pages/placeholderpage.h"
+#include "pages/sensorpage.h"
 
 MainWindow::MainWindow(QWidget *parent)
     : QWidget(parent)
@@ -41,10 +43,9 @@ MainWindow::MainWindow(QWidget *parent)
 
     // 页面容器
     stack_ = new QStackedWidget(this);
-    stack_->addWidget(new DashboardPage(stack_));
-    stack_->addWidget(new PlaceholderPage(tr("传感器"),
-                                          tr("M3 阶段实现：AP3216C 环境光 / ICM20608 六轴实时曲线"),
-                                          stack_));
+    hub_ = new SensorHub(this);
+    stack_->addWidget(new DashboardPage(hub_, stack_));
+    stack_->addWidget(new SensorPage(hub_, stack_));
     stack_->addWidget(new PlaceholderPage(tr("媒体"),
                                           tr("M5 阶段实现：WM8960 音频播放、音量调节与提示音"),
                                           stack_));

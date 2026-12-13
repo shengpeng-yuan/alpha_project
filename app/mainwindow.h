@@ -6,6 +6,7 @@
 class QLabel;
 class QPushButton;
 class QStackedWidget;
+class SensorHub;
 
 class MainWindow : public QWidget
 {
@@ -24,6 +25,7 @@ private:
 
     QLabel *clockLabel_ = nullptr;
     QStackedWidget *stack_ = nullptr;
+    SensorHub *hub_ = nullptr;
 };
 
 #endif // MAINWINDOW_H

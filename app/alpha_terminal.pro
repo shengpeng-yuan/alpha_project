@@ -16,8 +16,12 @@ SOURCES += \
     hal/backlight.cpp \
     hal/rtc.cpp \
     hal/keywatcher.cpp \
+    hal/ap3216c.cpp \
+    hal/icm20608.cpp \
+    hal/sensorhub.cpp \
     pages/dashboardpage.cpp \
     pages/peripheralpage.cpp \
+    pages/sensorpage.cpp \
     pages/placeholderpage.cpp
 
 HEADERS += \
@@ -27,6 +31,10 @@ HEADERS += \
     hal/backlight.h \
     hal/rtc.h \
     hal/keywatcher.h \
+    hal/ap3216c.h \
+    hal/icm20608.h \
+    hal/sensorhub.h \
     pages/dashboardpage.h \
     pages/peripheralpage.h \
+    pages/sensorpage.h \
     pages/placeholderpage.h

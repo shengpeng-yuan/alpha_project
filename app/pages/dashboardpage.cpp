@@ -7,10 +7,12 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include "hal/sensorhub.h"
 #include "hal/sysinfo.h"
 
-DashboardPage::DashboardPage(QWidget *parent)
+DashboardPage::DashboardPage(SensorHub *hub, QWidget *parent)
     : QWidget(parent)
+    , hub_(hub)
 {
     auto *rootLayout = new QVBoxLayout(this);
     rootLayout->setContentsMargins(24, 20, 24, 12);
@@ -30,10 +32,14 @@ DashboardPage::DashboardPage(QWidget *parent)
     addCard(grid, 0, 1, tr("环境光"), "-- lx", tr("AP3216C 待接入"));
     lightValue_ = qobject_cast<QLabel *>(grid->itemAtPosition(0, 1)->widget()
                                              ->findChild<QLabel *>("cardValue"));
+    lightSub_ = qobject_cast<QLabel *>(grid->itemAtPosition(0, 1)->widget()
+                                           ->findChild<QLabel *>("cardSub"));
 
     addCard(grid, 0, 2, tr("姿态"), "--°", tr("ICM20608 待接入"));
     poseValue_ = qobject_cast<QLabel *>(grid->itemAtPosition(0, 2)->widget()
                                             ->findChild<QLabel *>("cardValue"));
+    poseSub_ = qobject_cast<QLabel *>(grid->itemAtPosition(0, 2)->widget()
+                                          ->findChild<QLabel *>("cardSub"));
 
     // 第二行
     storageValue_ = addCard(grid, 1, 0, tr("存储"), "--", tr("--"));
@@ -46,6 +52,11 @@ DashboardPage::DashboardPage(QWidget *parent)
     sysSub_ = qobject_cast<QLabel *>(sysValue_->parentWidget()->findChild<QLabel *>("cardSub"));
 
     rootLayout->addLayout(grid, 1);
+
+    connect(hub_, &SensorHub::lightUpdated, this, &DashboardPage::updateLight);
+    connect(hub_, &SensorHub::imuUpdated, this, &DashboardPage::updateImu);
+    updateLight();
+    updateImu();
 
     auto *timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, &DashboardPage::refresh);
@@ -98,4 +109,32 @@ void DashboardPage::refresh()
 
     storageValue_->setText(SysInfo::diskFreeText());
     storageSub_->setText(tr("共 %1").arg(SysInfo::diskTotalText()));
+}
+
+void DashboardPage::updateLight()
+{
+    if (!hub_->lightValid()) {
+        lightValue_->setText(QStringLiteral("-- lx"));
+        lightSub_->setText(tr("未检测到 AP3216C"));
+        return;
+    }
+    const SensorHub::LightData &light = hub_->light();
+    lightValue_->setText(QStringLiteral("%1 lx").arg(light.lux, 0, 'f', 0));
+    lightSub_->setText(tr("ALS %1   PS %2").arg(light.als).arg(light.ps));
+}
+
+void DashboardPage::updateImu()
+{
+    if (!hub_->imuValid()) {
+        poseValue_->setText(QStringLiteral("--°"));
+        poseSub_->setText(tr("未检测到 ICM20608"));
+        return;
+    }
+    const SensorHub::ImuData &imu = hub_->imu();
+    poseValue_->setText(tr("P %1°  R %2°")
+                            .arg(imu.pitch, 0, 'f', 0)
+                            .arg(imu.roll, 0, 'f', 0));
+    poseSub_->setText(tr("az %1 g   %2 ℃")
+                          .arg(imu.accel[2], 0, 'f', 2)
+                          .arg(imu.temp, 0, 'f', 1));
 }
