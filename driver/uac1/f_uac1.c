@@ -639,17 +639,12 @@ static int f_audio_set_alt(struct usb_function *f, unsigned intf, unsigned alt)
 
 static void f_audio_disable(struct usb_function *f)
 {
-	struct f_audio *audio = func_to_audio(f);
-	struct f_uac1_opts *opts = container_of(f->fi, struct f_uac1_opts,
-						 func_inst);
-
-	/* 停止播放队列并释放 WM8960 的 PCM，否则本地音频会一直被占用 */
-	cancel_work_sync(&audio->playback_work);
-	gaudio_cleanup(&audio->card);
-
-	mutex_lock(&opts->lock);
-	opts->bound = false;
-	mutex_unlock(&opts->lock);
+	/*
+	 * 该回调可能由 composite_disconnect 在自旋锁/中断上下文触发，
+	 * 不能在这里 sleep（cancel_work_sync/filp_close 都会睡眠）。
+	 * ALSA 设备统一在 f_audio_unbind（进程上下文）中释放；
+	 * 拔线时保持 PCM 打开，重新插线后可直接继续播放。
+	 */
 }
 
 /*-------------------------------------------------------------------------*/
