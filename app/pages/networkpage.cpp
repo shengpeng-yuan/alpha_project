@@ -19,6 +19,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include "hal/sysinfo.h"
 #include "hal/wifimanager.h"
 
 namespace {
@@ -218,7 +219,9 @@ NetworkPage::NetworkPage(QWidget *parent)
     rootLayout->addWidget(networkList_, 1);
 
     auto *hint = new QLabel(tr("RTL8188EUS（wlan0）：加密网络需输入密码；连接成功后由 udhcpc 自动获取 IP。"
-                               "「网络对时」通过 HTTP Date 校准系统时间并写入 RTC。"),
+                               "「网络对时」通过 HTTP Date 校准系统时间并写入 RTC。"
+                               "设备状态网页：http://%1/status.html")
+                                .arg(SysInfo::primaryIpv4()),
                             this);
     hint->setObjectName(QStringLiteral("pageHint"));
     hint->setWordWrap(true);

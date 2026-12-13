@@ -12,6 +12,7 @@
 #include <QVBoxLayout>
 
 #include "hal/sensorhub.h"
+#include "hal/statusserver.h"
 #include "pages/dashboardpage.h"
 #include "pages/mediapage.h"
 #include "pages/networkpage.h"
@@ -50,6 +51,9 @@ MainWindow::MainWindow(QWidget *parent)
     stack_->addWidget(new PeripheralPage(stack_));
     stack_->addWidget(new NetworkPage(stack_));
     rootLayout->addWidget(stack_, 1);
+
+    // 周期发布状态页到 /run/alpha_www，由板载 nginx 提供 HTTP 访问
+    new StatusServer(hub_, this);
 
     // 底部导航
     auto *navBar = new QFrame(this);

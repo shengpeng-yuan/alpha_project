@@ -23,6 +23,7 @@ SOURCES += \
     hal/sdcard.cpp \
     hal/usbaudio.cpp \
     hal/wifimanager.cpp \
+    hal/statusserver.cpp \
     pages/dashboardpage.cpp \
     pages/peripheralpage.cpp \
     pages/sensorpage.cpp \
@@ -43,6 +44,7 @@ HEADERS += \
     hal/sdcard.h \
     hal/usbaudio.h \
     hal/wifimanager.h \
+    hal/statusserver.h \
     pages/dashboardpage.h \
     pages/peripheralpage.h \
     pages/sensorpage.h \
