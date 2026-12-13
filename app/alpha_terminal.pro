@@ -30,7 +30,8 @@ SOURCES += \
     pages/sensorpage.cpp \
     pages/mediapage.cpp \
     pages/networkpage.cpp \
-    pages/keyboardpage.cpp
+    pages/keyboardpage.cpp \
+    pages/weatherpage.cpp
 
 HEADERS += \
     mainwindow.h \
@@ -53,4 +54,5 @@ HEADERS += \
     pages/sensorpage.h \
     pages/mediapage.h \
     pages/networkpage.h \
-    pages/keyboardpage.h
+    pages/keyboardpage.h \
+    pages/weatherpage.h

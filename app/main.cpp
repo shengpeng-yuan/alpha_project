@@ -197,6 +197,24 @@ int main(int argc, char *argv[])
             padding: 8px 12px;
             selection-background-color: #1f6feb;
         }
+        QComboBox#cityBox {
+            background: #18212e;
+            border: 1px solid #24303f;
+            border-radius: 8px;
+            color: #e6edf7;
+            font-size: 16px;
+            padding: 4px 12px;
+        }
+        QComboBox#cityBox::drop-down {
+            border: none;
+            width: 36px;
+        }
+        QComboBox#cityBox QAbstractItemView {
+            background: #18212e;
+            color: #e6edf7;
+            selection-background-color: #1f6feb;
+            font-size: 16px;
+        }
         QListWidget#trackList {
             background: #18212e;
             border: 1px solid #24303f;
@@ -239,6 +257,10 @@ int main(int argc, char *argv[])
             border-radius: 8px;
             padding: 6px 16px;
             font-size: 15px;
+        }
+        QPushButton#smallButton:checked {
+            background: #1f6feb;
+            color: #ffffff;
         }
         QPushButton#keyButton {
             background: #1b2532;

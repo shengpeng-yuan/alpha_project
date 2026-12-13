@@ -32,12 +32,13 @@ private slots:
     void onSdDoubleClicked(QListWidgetItem *item);
     void onUacToggle();
     void refreshUacStatus();
-    void onUacVolumeChanged(int value);
 
 private:
     void setupBuiltinList(QWidget *page);
     QWidget *createSdPage();
     QWidget *createUacPage();
+    QWidget *createPcVolumePage();
+    void sendPcVolume(quint8 usage, const QString &name);
     void loadSdDirectory(const QString &dir);
     void playFile(const QString &path, const QString &title);
     void runUacScript(bool enable);
@@ -60,8 +61,7 @@ private:
     QLabel *uacStatusLabel_ = nullptr;
     QLabel *uacFormatLabel_ = nullptr;
     QPushButton *uacToggleButton_ = nullptr;
-    QSlider *uacVolumeSlider_ = nullptr;
-    QLabel *uacVolumeLabel_ = nullptr;
+    QLabel *pcVolumeStatus_ = nullptr;
     QTimer *uacTimer_ = nullptr;
     QProcess *uacProcess_ = nullptr;
     bool uacBusy_ = false;

@@ -36,6 +36,35 @@ write_hid_report_desc() {
         > "$G/functions/hid.usb0/report_desc"
 }
 
+write_consumer_report_desc() {
+    printf '\005\014\011\001\241\001\025\000\046\377\003\031\000\052\377\003\165\020\225\001\201\000\300' \
+        > "$G/functions/hid.usb1/report_desc"
+}
+
+# ensure_hid <实例名> <protocol> <subclass> <report_length> <描述符生成函数>
+# 已存在但属性不匹配时重建（configfs 只允许在未 link 时修改属性）
+ensure_hid() {
+    name=$1; proto=$2; sub=$3; len=$4; desc_fn=$5
+    d="$G/functions/$name"
+    if [ -d "$d" ]; then
+        if [ "$(cat "$d/protocol" 2>/dev/null)" != "$proto" ] \
+            || [ "$(cat "$d/subclass" 2>/dev/null)" != "$sub" ] \
+            || [ "$(cat "$d/report_length" 2>/dev/null)" != "$len" ]; then
+            rm -f "$G/configs/c.1/$name"
+            rmdir "$d" 2>/dev/null
+        fi
+    fi
+    if [ ! -d "$d" ]; then
+        mkdir -p "$d"
+        echo "$proto" > "$d/protocol"
+        echo "$sub" > "$d/subclass"
+        echo "$len" > "$d/report_length"
+        $desc_fn
+    fi
+    [ -s "$d/report_desc" ] || $desc_fn
+    [ -L "$G/configs/c.1/$name" ] || ln -s "$d" "$G/configs/c.1/" 2>/dev/null
+}
+
 setup_gadget() {
     load_modules
     if [ ! -d "$G" ]; then
@@ -63,17 +92,11 @@ setup_gadget() {
     fi
     [ -L "$G/configs/c.1/uac1.0" ] || ln -s "$G/functions/uac1.0" "$G/configs/c.1/" 2>/dev/null
 
-    # HID 键盘功能（8 字节启动键盘报告）
-    if [ ! -d "$G/functions/hid.usb0" ]; then
-        mkdir -p "$G/functions/hid.usb0"
-        echo 1 > "$G/functions/hid.usb0/protocol"
-        echo 1 > "$G/functions/hid.usb0/subclass"
-        echo 8 > "$G/functions/hid.usb0/report_length"
-    fi
-    if [ ! -s "$G/functions/hid.usb0/report_desc" ]; then
-        write_hid_report_desc
-    fi
-    [ -L "$G/configs/c.1/hid.usb0" ] || ln -s "$G/functions/hid.usb0" "$G/configs/c.1/" 2>/dev/null
+    # HID 键盘：通用 HID（0/0）在 Windows 复合设备上兼容性更好
+    ensure_hid hid.usb0 0 0 8 write_hid_report_desc
+
+    # HID 多媒体控制（Consumer Control）：16 位 Usage 报告，用于电脑音量/静音
+    ensure_hid hid.usb1 0 0 2 write_consumer_report_desc
 }
 
 bind_udc() {

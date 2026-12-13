@@ -24,6 +24,10 @@ bool pressModifiers(quint8 modifier);
 // 松开所有按键
 bool releaseAll();
 
+// 多媒体控制设备（Consumer Control），用于电脑音量加减/静音
+QString consumerDevicePath();
+bool consumerTap(quint8 usage);
+
 } // namespace HidKeyboard
 
 #endif // HIDKEYBOARD_H

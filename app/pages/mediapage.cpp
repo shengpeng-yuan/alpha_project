@@ -17,6 +17,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include "hal/hidkeyboard.h"
 #include "hal/sdcard.h"
 #include "hal/usbaudio.h"
 
@@ -63,6 +64,7 @@ MediaPage::MediaPage(QWidget *parent)
     tabs_->addTab(builtinPage, tr("内置音频"));
     tabs_->addTab(createSdPage(), tr("SD 卡"));
     tabs_->addTab(createUacPage(), tr("USB 声卡"));
+    tabs_->addTab(createPcVolumePage(), tr("电脑音量"));
     rootLayout->addWidget(tabs_, 1);
 
     // 控制区
@@ -110,22 +112,6 @@ MediaPage::MediaPage(QWidget *parent)
             refreshSdList();
         else if (index == 2)
             refreshUacStatus();
-    });
-
-    // 主音量与 USB 声卡音量滑块同步（同一套硬件 mixer）
-    if (uacVolumeSlider_) {
-        QSignalBlocker blocker(uacVolumeSlider_);
-        uacVolumeSlider_->setValue(volumeSlider_->value());
-        if (uacVolumeLabel_)
-            uacVolumeLabel_->setText(QStringLiteral("%1%").arg(volumeSlider_->value()));
-    }
-    connect(volumeSlider_, &QSlider::valueChanged, this, [this](int value) {
-        if (uacVolumeSlider_) {
-            QSignalBlocker blocker(uacVolumeSlider_);
-            uacVolumeSlider_->setValue(value);
-        }
-        if (uacVolumeLabel_)
-            uacVolumeLabel_->setText(QStringLiteral("%1%").arg(value));
     });
 
     volumeTimer_ = new QTimer(this);
@@ -232,33 +218,78 @@ QWidget *MediaPage::createUacPage()
     topRow->addWidget(uacToggleButton_);
     layout->addLayout(topRow);
 
-    // 第二行：音量（与底部主音量共用 mixer）
-    auto *volumeRow = new QHBoxLayout;
-    volumeRow->setSpacing(10);
-    auto *volumeTitle = new QLabel(tr("USB 声卡音量"), page);
-    volumeTitle->setObjectName("cardSub");
-    uacVolumeSlider_ = new QSlider(Qt::Horizontal, page);
-    uacVolumeSlider_->setRange(0, 100);
-    uacVolumeSlider_->setValue(100);
-    uacVolumeLabel_ = new QLabel(QStringLiteral("100%"), page);
-    uacVolumeLabel_->setObjectName("cardSub");
-    uacVolumeLabel_->setMinimumWidth(52);
-    volumeRow->addWidget(volumeTitle);
-    volumeRow->addWidget(uacVolumeSlider_, 1);
-    volumeRow->addWidget(uacVolumeLabel_);
-    layout->addLayout(volumeRow);
-
     layout->addStretch();
 
-    auto *hint = new QLabel(tr("启用后电脑音频从开发板喇叭/耳机输出；播放本地音乐前会自动停用 USB 声卡，避免设备占用冲突。"),
+    auto *hint = new QLabel(tr("启用后电脑音频从开发板喇叭/耳机输出；播放本地音乐前会自动停用 USB 声卡，避免设备占用冲突。"
+                               "音量统一使用底部主音量滑块控制。"),
                             page);
     hint->setObjectName("pageHint");
     hint->setWordWrap(true);
     layout->addWidget(hint);
 
     connect(uacToggleButton_, &QPushButton::clicked, this, &MediaPage::onUacToggle);
-    connect(uacVolumeSlider_, &QSlider::valueChanged, this, &MediaPage::onUacVolumeChanged);
     return page;
+}
+
+QWidget *MediaPage::createPcVolumePage()
+{
+    auto *page = new QWidget(tabs_);
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(20, 16, 20, 16);
+    layout->setSpacing(12);
+
+    auto *title = new QLabel(tr("电脑多媒体音量"), page);
+    title->setObjectName("cardTitle");
+    auto *sub = new QLabel(tr("通过 USB HID 向电脑发送音量加减 / 静音按键，"
+                              "需先在「USB 声卡」页启用 USB 连接。"),
+                           page);
+    sub->setObjectName("cardSub");
+    sub->setWordWrap(true);
+    layout->addWidget(title);
+    layout->addWidget(sub);
+
+    auto *buttons = new QHBoxLayout;
+    buttons->setSpacing(16);
+
+    auto *down = new QPushButton(tr("音量 -"), page);
+    down->setObjectName("actionButton");
+    down->setMinimumSize(220, 76);
+    auto *mute = new QPushButton(tr("静  音"), page);
+    mute->setObjectName("actionButton");
+    mute->setMinimumSize(220, 76);
+    auto *up = new QPushButton(tr("音量 +"), page);
+    up->setObjectName("actionButton");
+    up->setMinimumSize(220, 76);
+    buttons->addWidget(down);
+    buttons->addWidget(mute);
+    buttons->addWidget(up);
+    layout->addLayout(buttons);
+
+    pcVolumeStatus_ = new QLabel(tr("未发送"), page);
+    pcVolumeStatus_->setObjectName("uacState");
+    layout->addWidget(pcVolumeStatus_);
+    layout->addStretch();
+
+    connect(down, &QPushButton::clicked, this,
+            [this]() { sendPcVolume(0xEA, tr("音量 -")); });
+    connect(mute, &QPushButton::clicked, this,
+            [this]() { sendPcVolume(0xE2, tr("静音")); });
+    connect(up, &QPushButton::clicked, this,
+            [this]() { sendPcVolume(0xE9, tr("音量 +")); });
+    return page;
+}
+
+void MediaPage::sendPcVolume(quint8 usage, const QString &name)
+{
+    if (!HidKeyboard::gadgetEnabled()) {
+        pcVolumeStatus_->setText(tr("请先启用 USB 连接"));
+        return;
+    }
+    if (!HidKeyboard::consumerTap(usage)) {
+        pcVolumeStatus_->setText(tr("发送失败：电脑未识别多媒体控制设备"));
+        return;
+    }
+    pcVolumeStatus_->setText(tr("已发送：%1").arg(name));
 }
 
 void MediaPage::refreshSdList()
@@ -473,19 +504,4 @@ void MediaPage::refreshUacStatus()
     uacStatusLabel_->setText(UsbAudio::stateText());
     uacFormatLabel_->setText(tr("格式：%1（Windows 免驱）").arg(UsbAudio::formatText()));
     uacToggleButton_->setText(enabled ? tr("停用 USB 声卡") : tr("启用 USB 声卡"));
-}
-
-void MediaPage::onUacVolumeChanged(int value)
-{
-    if (uacVolumeLabel_)
-        uacVolumeLabel_->setText(QStringLiteral("%1%").arg(value));
-    if (!volumeSlider_)
-        return;
-
-    {
-        QSignalBlocker blocker(volumeSlider_);
-        volumeSlider_->setValue(value);
-    }
-    volumeLabel_->setText(QStringLiteral("%1%").arg(value));
-    volumeTimer_->start();
 }

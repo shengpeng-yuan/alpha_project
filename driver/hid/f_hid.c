@@ -524,7 +524,8 @@ static int hidg_set_alt(struct usb_function *f, unsigned intf, unsigned alt)
 		}
 		status = usb_ep_enable(hidg->in_ep);
 		if (status < 0) {
-			ERROR(cdev, "Enable IN endpoint FAILED!\n");
+			ERROR(cdev, "Enable IN endpoint %s FAILED: %d\n",
+			      hidg->in_ep->name, status);
 			goto fail;
 		}
 		hidg->in_ep->driver_data = hidg;
@@ -544,7 +545,8 @@ static int hidg_set_alt(struct usb_function *f, unsigned intf, unsigned alt)
 		}
 		status = usb_ep_enable(hidg->out_ep);
 		if (status < 0) {
-			ERROR(cdev, "Enable IN endpoint FAILED!\n");
+			ERROR(cdev, "Enable OUT endpoint %s FAILED: %d\n",
+			      hidg->out_ep->name, status);
 			goto fail;
 		}
 		hidg->out_ep->driver_data = hidg;
