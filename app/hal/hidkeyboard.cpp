@@ -128,7 +128,7 @@ bool consumerTap(quint8 usage)
     unsigned char press[2] = {usage, 0};
     bool ok = writeReport(fd, press, 2, 80);
     if (ok) {
-        ::usleep(12000);
+        ::usleep(40000);
         unsigned char release[2] = {0, 0};
         ok = writeReport(fd, release, 2, 80);
     }
