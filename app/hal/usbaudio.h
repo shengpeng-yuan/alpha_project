@@ -9,6 +9,7 @@ namespace UsbAudio {
 QString scriptPath();
 bool setEnabled(bool enabled);
 bool isEnabled();
+bool canDisableSafely();
 QString stateText();
 QString formatText();
 

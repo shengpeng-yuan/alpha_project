@@ -45,6 +45,13 @@ bool UsbAudio::isEnabled()
     return !readSmallFile(kGadgetDir + QStringLiteral("/UDC")).isEmpty();
 }
 
+bool UsbAudio::canDisableSafely()
+{
+    // 老 UAC1 驱动在主机连接/传输时解绑容易卡死，只有未连接时才允许停用
+    const QString state = readSmallFile(kUdcState);
+    return state.isEmpty() || state == QStringLiteral("not attached");
+}
+
 QString UsbAudio::stateText()
 {
     if (!isEnabled())

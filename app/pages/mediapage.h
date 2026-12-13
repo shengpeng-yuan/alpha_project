@@ -8,6 +8,7 @@
 class QLabel;
 class QListWidget;
 class QListWidgetItem;
+class QProcess;
 class QPushButton;
 class QSlider;
 class QTabWidget;
@@ -39,6 +40,7 @@ private:
     QWidget *createUacPage();
     void loadSdDirectory(const QString &dir);
     void playFile(const QString &path, const QString &title);
+    void runUacScript(bool enable);
     QListWidgetItem *currentItem() const;
     bool itemIsDir(QListWidgetItem *item) const;
 
@@ -61,6 +63,8 @@ private:
     QSlider *uacVolumeSlider_ = nullptr;
     QLabel *uacVolumeLabel_ = nullptr;
     QTimer *uacTimer_ = nullptr;
+    QProcess *uacProcess_ = nullptr;
+    bool uacBusy_ = false;
     QString sdRoot_;
     QString sdCurrentDir_;
 };

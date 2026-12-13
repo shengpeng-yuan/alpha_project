@@ -2,12 +2,14 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
 #include <QListWidgetItem>
+#include <QProcess>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSlider>
@@ -384,25 +386,59 @@ void MediaPage::onPlaybackFinished()
 
 void MediaPage::onUacToggle()
 {
-    const bool currentlyEnabled = UsbAudio::isEnabled();
-    if (currentlyEnabled) {
-        UsbAudio::setEnabled(false);
-        statusLabel_->setText(tr("USB 声卡已停用"));
+    if (uacBusy_)
+        return;
+
+    if (UsbAudio::isEnabled()) {
+        if (!UsbAudio::canDisableSafely()) {
+            statusLabel_->setText(tr("请先拔掉 USB 线，再停用 USB 声卡（避免驱动解绑卡死）"));
+            return;
+        }
+        runUacScript(false);
     } else {
         stopPlayback();
-        if (UsbAudio::setEnabled(true)) {
-            player_.setVolume(volumeSlider_->value());
-            statusLabel_->setText(tr("USB 声卡已启用"));
-        } else {
-            statusLabel_->setText(tr("USB 声卡启用失败（音频设备被占用）"));
-        }
+        runUacScript(true);
     }
-    refreshUacStatus();
+}
+
+void MediaPage::runUacScript(bool enable)
+{
+    if (uacBusy_ || !QFile::exists(UsbAudio::scriptPath()))
+        return;
+
+    uacBusy_ = true;
+    uacToggleButton_->setEnabled(false);
+    uacStatusLabel_->setText(enable ? tr("正在启用 USB 声卡...")
+                                    : tr("正在停用 USB 声卡..."));
+
+    uacProcess_ = new QProcess(this);
+    connect(uacProcess_, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+            [this, enable](int code, QProcess::ExitStatus) {
+                if (uacProcess_) {
+                    uacProcess_->deleteLater();
+                    uacProcess_ = nullptr;
+                }
+                uacBusy_ = false;
+                uacToggleButton_->setEnabled(true);
+                if (code == 0) {
+                    statusLabel_->setText(enable ? tr("USB 声卡已启用")
+                                                 : tr("USB 声卡已停用"));
+                    if (enable)
+                        player_.setVolume(volumeSlider_->value());
+                } else {
+                    statusLabel_->setText(enable ? tr("USB 声卡启用失败")
+                                                 : tr("USB 声卡停用失败"));
+                }
+                refreshUacStatus();
+            });
+    uacProcess_->start(QStringLiteral("/bin/sh"),
+                       {UsbAudio::scriptPath(), enable ? QStringLiteral("enable")
+                                                       : QStringLiteral("disable")});
 }
 
 void MediaPage::refreshUacStatus()
 {
-    if (!uacStatusLabel_ || !uacToggleButton_ || !uacFormatLabel_)
+    if (uacBusy_ || !uacStatusLabel_ || !uacToggleButton_ || !uacFormatLabel_)
         return;
     const bool enabled = UsbAudio::isEnabled();
     uacStatusLabel_->setText(UsbAudio::stateText());
@@ -422,5 +458,5 @@ void MediaPage::onUacVolumeChanged(int value)
         volumeSlider_->setValue(value);
     }
     volumeLabel_->setText(QStringLiteral("%1%").arg(value));
-    applyVolume();
+    volumeTimer_->start();
 }
