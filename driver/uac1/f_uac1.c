@@ -14,11 +14,27 @@
 #include <linux/module.h>
 #include <linux/device.h>
 #include <linux/atomic.h>
+#include <linux/fs.h>
+#include <linux/string.h>
+#include <linux/uaccess.h>
+#include <linux/workqueue.h>
+#include <sound/control.h>
 
 #include "u_uac1.h"
 
-static int generic_set_cmd(struct usb_audio_control *con, u8 cmd, int value);
 static int generic_get_cmd(struct usb_audio_control *con, u8 cmd);
+
+/*
+ * 主机通过 USB 音频 Feature Unit 下发的音量/静音，需要同步到 WM8960 mixer，
+ * 否则板子实际输出不会跟随电脑音量。写 mixer 会睡眠，因此放到工作队列里做。
+ */
+static struct gaudio *g_uac_card;	/* 当前绑定中的 ALSA 设备（含 control filp） */
+static int g_uac_percent = 100;		/* 主机音量换算出的 0..100 */
+static bool g_uac_muted;
+static struct work_struct g_uac_mixer_work;
+
+static int uac1_set_volume_cmd(struct usb_audio_control *con, u8 cmd, int value);
+static int uac1_set_mute_cmd(struct usb_audio_control *con, u8 cmd, int value);
 
 /*
  * DESCRIPTORS ... most are static, but strings and full
@@ -94,8 +110,7 @@ static struct usb_audio_control mute_control = {
 	.list = LIST_HEAD_INIT(mute_control.list),
 	.name = "Mute Control",
 	.type = UAC_FU_MUTE,
-	/* Todo: add real Mute control code */
-	.set = generic_set_cmd,
+	.set = uac1_set_mute_cmd,
 	.get = generic_get_cmd,
 };
 
@@ -103,8 +118,7 @@ static struct usb_audio_control volume_control = {
 	.list = LIST_HEAD_INIT(volume_control.list),
 	.name = "Volume Control",
 	.type = UAC_FU_VOLUME,
-	/* Todo: add real Volume control code */
-	.set = generic_set_cmd,
+	.set = uac1_set_volume_cmd,
 	.get = generic_get_cmd,
 };
 
@@ -716,6 +730,8 @@ f_audio_bind(struct usb_configuration *c, struct usb_function *f)
 
 	audio_opts = container_of(f->fi, struct f_uac1_opts, func_inst);
 	audio->card.gadget = c->cdev->gadget;
+	/* 音量/静音同步需要用到本实例的 control 设备句柄 */
+	g_uac_card = &audio->card;
 	/* 释放上一次绑定会话分配的请求，避免反复启停泄漏内存 */
 	f_audio_free_requests(audio);
 	/* set up ASLA audio devices */
@@ -782,16 +798,102 @@ fail:
 
 /*-------------------------------------------------------------------------*/
 
-static int generic_set_cmd(struct usb_audio_control *con, u8 cmd, int value)
+static int generic_get_cmd(struct usb_audio_control *con, u8 cmd)
 {
+	return con->data[cmd];
+}
+
+/*
+ * Feature Unit 的音量值是有符号 16 位、单位 1/256 dB，数值越大越响。
+ * 这里按描述符里声明的 MIN..MAX 线性换算成 0..100。
+ */
+static int uac1_usb_to_percent(int value)
+{
+	s16 cur = (s16)value;
+	s16 min = (s16)volume_control.data[UAC__MIN];
+	s16 max = (s16)volume_control.data[UAC__MAX];
+
+	if (max <= min)
+		return 100;
+	if (cur < min)
+		cur = min;
+	if (cur > max)
+		cur = max;
+
+	return (int)(cur - min) * 100 / (max - min);
+}
+
+/*
+ * 写一个 WM8960 mixer 控件。
+ * snd_ctl_elem_write() 未导出给模块使用，只能借用 gaudio 已打开的
+ * /dev/snd/controlC0 文件句柄走 ioctl；snd_ctl_ioctl 内部用
+ * copy_from_user() 读参数，所以临时切到 KERNEL_DS。
+ */
+static int uac1_write_mixer(const char *name, int value)
+{
+	struct snd_ctl_elem_value *ctl;
+	struct file *filp;
+	mm_segment_t old_fs;
+	int ret;
+
+	if (!g_uac_card)
+		return -ENODEV;
+	filp = g_uac_card->control.filp;
+	if (!filp || !filp->f_op || !filp->f_op->unlocked_ioctl)
+		return -ENODEV;
+
+	ctl = kzalloc(sizeof(*ctl), GFP_KERNEL);
+	if (!ctl)
+		return -ENOMEM;
+
+	ctl->id.iface = SNDRV_CTL_ELEM_IFACE_MIXER;
+	strncpy(ctl->id.name, name, sizeof(ctl->id.name) - 1);
+	ctl->value.integer.value[0] = value;
+	ctl->value.integer.value[1] = value;
+
+	old_fs = get_fs();
+	set_fs(KERNEL_DS);
+	ret = filp->f_op->unlocked_ioctl(filp, SNDRV_CTL_IOCTL_ELEM_WRITE,
+					 (unsigned long)ctl);
+	set_fs(old_fs);
+
+	kfree(ctl);
+
+	return ret < 0 ? (int)ret : 0;
+}
+
+static void uac1_mixer_work(struct work_struct *work)
+{
+	const int percent = g_uac_muted ? 0 : g_uac_percent;
+
+	uac1_write_mixer("Playback Volume", percent * 255 / 100);
+	uac1_write_mixer("Speaker Playback Volume", percent * 127 / 100);
+	uac1_write_mixer("Headphone Playback Volume", percent * 127 / 100);
+}
+
+static int uac1_set_volume_cmd(struct usb_audio_control *con, u8 cmd, int value)
+{
+	/* GET_CUR/MIN/MAX/RES 仍需驱动内部缓存来回读 */
 	con->data[cmd] = value;
+
+	if (cmd == UAC__CUR) {
+		g_uac_percent = uac1_usb_to_percent(value);
+		schedule_work(&g_uac_mixer_work);
+	}
 
 	return 0;
 }
 
-static int generic_get_cmd(struct usb_audio_control *con, u8 cmd)
+static int uac1_set_mute_cmd(struct usb_audio_control *con, u8 cmd, int value)
 {
-	return con->data[cmd];
+	con->data[cmd] = value;
+
+	if (cmd == UAC__CUR) {
+		g_uac_muted = value ? true : false;
+		schedule_work(&g_uac_mixer_work);
+	}
+
+	return 0;
 }
 
 /* Todo: add more control selecotor dynamically */
@@ -1005,6 +1107,9 @@ static void f_audio_unbind(struct usb_configuration *c, struct usb_function *f)
 	 * 只能在这里兜底，否则 WM8960 播放设备会被一直占用。
 	 */
 	cancel_work_sync(&audio->playback_work);
+	/* 先停掉可能正在写 mixer 的工作项，再关闭 control 设备 */
+	cancel_work_sync(&g_uac_mixer_work);
+	g_uac_card = NULL;
 
 	/* 清掉上一会话残留的缓冲，避免重新绑定时被重复入队/重复释放 */
 	{
@@ -1061,6 +1166,7 @@ static struct usb_function *f_audio_alloc(struct usb_function_instance *fi)
 	control_selector_init(audio);
 
 	INIT_WORK(&audio->playback_work, f_audio_playback_work);
+	INIT_WORK(&g_uac_mixer_work, uac1_mixer_work);
 
 	return &audio->card.func;
 }
