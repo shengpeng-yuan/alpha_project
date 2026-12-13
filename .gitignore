@@ -1,0 +1,19 @@
+# 本地构建产物
+app/build/
+build/
+*.o
+*.so
+*.ko
+moc_*
+ui_*.h
+.qmake.stash
+Makefile
+
+# 同步/编辑器
+.vscode/
+.idea/
+__pycache__/
+*.pyc
+
+# 抓屏输出
+screen*.png
